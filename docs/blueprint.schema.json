@@ -890,28 +890,32 @@
                       "type": "number",
                       "minimum": -1.5,
                       "maximum": 1.5,
-                      "default": 0.0
+                      "default": 0.0,
+                      "x-animatable": true
                     },
                     "y": {
                       "description": "Move the object up (-) or down (+) (fraction of the frame height).",
                       "type": "number",
                       "minimum": -1.5,
                       "maximum": 1.5,
-                      "default": 0.0
+                      "default": 0.0,
+                      "x-animatable": true
                     },
                     "scale": {
                       "description": "Size of the object (1 = it fits the whole frame).",
                       "type": "number",
                       "minimum": 0.02,
                       "maximum": 4.0,
-                      "default": 0.5
+                      "default": 0.5,
+                      "x-animatable": true
                     },
                     "rotation": {
                       "description": "Rotate the object (clockwise).",
                       "type": "number",
                       "minimum": -180.0,
                       "maximum": 180.0,
-                      "default": 0.0
+                      "default": 0.0,
+                      "x-animatable": true
                     },
                     "flip": {
                       "description": "Mirror the object left to right.",
@@ -932,7 +936,8 @@
                       "type": "number",
                       "minimum": 0.0,
                       "maximum": 1.0,
-                      "default": 1.0
+                      "default": 1.0,
+                      "x-animatable": true
                     },
                     "order": {
                       "description": "behind = between the background and the main subject; front = in front of the main subject.",
@@ -942,6 +947,48 @@
                         "front"
                       ],
                       "default": "behind"
+                    },
+                    "shadow": {
+                      "description": "A soft shadow cast by the object onto the scene behind it (0 = none).",
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0,
+                      "default": 0.0
+                    },
+                    "shadow_blur": {
+                      "description": "How soft the shadow is.",
+                      "type": "number",
+                      "minimum": 1.0,
+                      "maximum": 120.0,
+                      "default": 28.0
+                    },
+                    "shadow_dx": {
+                      "description": "How far the shadow falls sideways (fraction of the frame width).",
+                      "type": "number",
+                      "minimum": -0.5,
+                      "maximum": 0.5,
+                      "default": 0.03
+                    },
+                    "shadow_dy": {
+                      "description": "How far the shadow falls down (fraction of the frame height).",
+                      "type": "number",
+                      "minimum": -0.5,
+                      "maximum": 0.5,
+                      "default": 0.02
+                    },
+                    "ambient_match": {
+                      "description": "The scene's colour falls on the object (its light colour is picked up from the background behind it), so it belongs to the scene.",
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0,
+                      "default": 0.0
+                    },
+                    "light_wrap": {
+                      "description": "The scene's light wraps around the object's edges, which removes the 'cut-out' look.",
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0,
+                      "default": 0.0
                     }
                   },
                   "additionalProperties": false,

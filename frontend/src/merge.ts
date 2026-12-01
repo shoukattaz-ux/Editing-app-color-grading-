@@ -72,6 +72,7 @@ export function mergeBlueprint(existing: Blueprint, incoming: Blueprint, schema:
     if (!o.depends_on.length) delete o.depends_on;
     const spec = schema?.operations[o.type];
     if (spec && o.parameters) for (const [k, v] of Object.entries(o.parameters)) if (spec.parameters[k]?.type === "asset" && typeof v === "string" && assetMap.has(v)) o.parameters[k] = assetMap.get(v);
+    if (o.parameters) for (const k of ["layer_id", "same_as"]) { const v = o.parameters[k]; if (typeof v === "string" && idMap.has(v)) o.parameters[k] = idMap.get(v); }          // a grade aimed at / linked to another incoming effect follows its rename
   }
   for (const o of ops) if (idMap.has(o.id)) o.id = idMap.get(o.id)!;
 

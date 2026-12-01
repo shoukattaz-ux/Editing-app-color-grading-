@@ -72,3 +72,18 @@ describe("where a second object sits on the picture", () => {
     expect(pivot(b, "bottom")).toEqual([0.5, 1]); expect(pivot(b, "center")[1]).toBeCloseTo(0.75);
   });
 });
+
+import { mergeBlueprint } from "./merge";
+describe("merging a blueprint that has a second object", () => {
+  it("renames the links between its effects together with their ids", () => {
+    const existing = bp();                                                       // already has ids k, r, o, main
+    const incoming: m.Blueprint = { blueprint_version: "1.0", assets: [{ id: "dino", type: "video", path: "assets/dino.mp4" }], operations: [
+      { id: "o", type: "layer", start: 0, end: 10, parameters: { asset_id: "dino" } },
+      { id: "main", type: "color_grading", start: 0, end: 10, parameters: { contrast: 1.2 } },
+      { id: "g", type: "color_grading", start: 0, end: 10, parameters: { layer_id: "o", same_as: "main" } }] };
+    const r = mergeBlueprint(existing, incoming, null, { applyOutput: false, clip: null }, 10);
+    const g = r.bp.operations.find(o => o.parameters?.layer_id)!;
+    expect(r.bp.operations.some(o => o.id === g.parameters!.layer_id && o.type === "layer" && o !== existing.operations[2])).toBe(true);     // aimed at the incoming object, not the old one
+    expect(r.bp.operations.some(o => o.id === g.parameters!.same_as && o !== existing.operations[3])).toBe(true);
+  });
+});

@@ -59,6 +59,19 @@ const serveDist = () => { const types = { ".html": "text/html", ".js": "text/jav
     await page.waitForTimeout(1200);
     lay = (await ops()).find(o => o.type === "layer");
     check((lay.parameters.scale ?? 0.5) > s0 * 1.1, "dragging a corner makes the object bigger", `${s0} -> ${lay.parameters.scale}`);
+    // a motion path: animate x, then drag the object at another time: a keyframe is made there
+    await page.click(".timeline .clip.layerclip");
+    const xrow = page.locator(".pc").filter({ has: page.locator("label.fl", { hasText: /^X\b/ }) }).first();
+    await xrow.locator(".kfb.clock").click(); await page.waitForTimeout(800);
+    lay = (await ops()).find(o => o.type === "layer");
+    check(lay.keyframes && lay.keyframes.x && lay.keyframes.x.length === 1, "the stopwatch on X starts animating the object (one keyframe)", JSON.stringify(lay.keyframes));
+    const ruler = await page.locator(".ruler").boundingBox();
+    await page.mouse.click(ruler.x + ruler.width * 0.5, ruler.y + 8); await page.waitForTimeout(600);
+    const bx = await page.locator("[aria-label='Second object: drag to move']").boundingBox();
+    await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await page.mouse.down(); await page.mouse.move(bx.x + bx.width / 2 + 80, bx.y + bx.height / 2, { steps: 6 }); await page.mouse.up();
+    await page.waitForTimeout(1200);
+    lay = (await ops()).find(o => o.type === "layer");
+    check(lay.keyframes.x.length === 2 && lay.keyframes.x[1].time > 0.3 && lay.keyframes.x[1].value > lay.keyframes.x[0].value + 0.03, "dragging the object at another time adds a keyframe there (a motion path)", JSON.stringify(lay.keyframes.x));
     // the Properties card: add a grade for this object
     await page.click(".layercard >> text=Add a colour grade for this object"); await page.waitForTimeout(1000);
     check((await ops()).some(o => o.type === "color_grading" && o.parameters && o.parameters.layer_id === lay.id), "the card's button adds a grade for this object");

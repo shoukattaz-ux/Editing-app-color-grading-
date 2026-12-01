@@ -228,7 +228,13 @@ _reg(OpSpec("layer", "Second Object", "Compositing", STAGE_COMPOSITE, "layers",
              "flip": Param(B, False, desc="Mirror the object left to right."),
              "anchor": Param(E, "bottom", enum=("bottom", "center"), desc="The point x and y are measured from: 'bottom' puts the object's feet on the bottom of the frame, 'center' centres it."),
              "opacity": Param(N, 1.0, 0.0, 1.0, desc="Transparency of the object (1 = solid)."),
-             "order": Param(E, "behind", enum=("behind", "front"), desc="behind = between the background and the main subject; front = in front of the main subject.")}))
+             "order": Param(E, "behind", enum=("behind", "front"), desc="behind = between the background and the main subject; front = in front of the main subject."),
+             "shadow": Param(N, 0.0, 0.0, 1.0, desc="A soft shadow cast by the object onto the scene behind it (0 = none)."),
+             "shadow_blur": Param(N, 28.0, 1.0, 120.0, unit="px", desc="How soft the shadow is."),
+             "shadow_dx": Param(N, 0.03, -0.5, 0.5, desc="How far the shadow falls sideways (fraction of the frame width)."),
+             "shadow_dy": Param(N, 0.02, -0.5, 0.5, desc="How far the shadow falls down (fraction of the frame height)."),
+             "ambient_match": Param(N, 0.0, 0.0, 1.0, desc="The scene's colour falls on the object (its light colour is picked up from the background behind it), so it belongs to the scene."),
+             "light_wrap": Param(N, 0.0, 0.0, 1.0, desc="The scene's light wraps around the object's edges, which removes the 'cut-out' look.")}))
 _reg(OpSpec("color_grading", "Color Grading", "Color", STAGE_GRADE, "effects",
             "Exposure, contrast, tone, white balance, saturation, LGG, RGB curves, LUT, presets.", {"amount": _AMOUNT_FX, **_COLOR_PARAMS}))
 _reg(OpSpec("studio_look", "Studio Look", "Color", STAGE_LOOK, "effects",
@@ -406,6 +412,7 @@ _ANIMATABLE: dict[str, tuple[str, ...]] = {
     "chroma_key": ("similarity", "blend", "spill_strength"),
     "background_removal": ("similarity", "blend", "spill_strength"),
     "background_replacement": ("scale", "offset_x", "offset_y", "brightness", "saturation"),
+    "layer": ("x", "y", "scale", "rotation", "opacity"),
     "text_overlay": ("x", "y", "font_size", "opacity", "box_opacity"),
     "audio_gain": ("gain_db",),
     "face_tone_correction": ("strength", "exposure", "target_brightness", "auto_strength", "max_auto_ev", "warmth", "tint", "saturation"),

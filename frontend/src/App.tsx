@@ -336,14 +336,22 @@ function Editor({ api }: { api: Api }) {
             <Btn label="Back to last saved version" onClick={async () => { try { load(await api.revert()); toast("Went back to the last saved version"); } catch (e: any) { toast(e.message, "err"); } }} /></div>)}
         <Preview photo={!!project.photo} objectBox={(() => {
             if (!selLayer || !layerAspect || !video) return null;
-            const q = selLayer.parameters ?? {}; const num = (k: string, d: number) => (typeof q[k] === "number" ? q[k] as number : d);
+            const q = selLayer.parameters ?? {}; const kfs = selLayer.keyframes ?? {};
+            const rel = t - selLayer.start;                                               // time inside the object's own clip
+            const num = (k: string, d: number) => (kfs[k]?.length ? m.valueAt(kfs[k], rel) : typeof q[k] === "number" ? q[k] as number : d);     // animated values are read at the playhead
             const geo = { x: num("x", 0), y: num("y", 0), scale: num("scale", 0.5), anchor: (q.anchor === "center" ? "center" : "bottom") as "bottom" | "center" };
             const res = typeof bp.output?.resolution === "string" && /^\d+x\d+$/.test(bp.output.resolution) ? bp.output.resolution.split("x").map(Number) : [video.width, video.height];
             const box = layerBox(geo, layerAspect, res[0] / res[1]);
-            const cur = (b: Blueprint, k: string, d: number) => { const v = b.operations.find(o => o.id === selLayer.id)?.parameters?.[k]; return typeof v === "number" ? v : d; };     // the latest value, so fast drags lose no steps
+            const LIM: Record<string, [number, number]> = { x: [-1.5, 1.5], y: [-1.5, 1.5], scale: [0.02, 4] };
+            // set one value: a keyframe at the playhead when that parameter is animated, otherwise the plain value; always from the latest state, so fast drags lose no steps
+            const put = (b: Blueprint, k: string, v: number): Blueprint => {
+              const o = b.operations.find(x => x.id === selLayer.id); const [lo, hi] = LIM[k]; const val = Math.min(hi, Math.max(lo, +v.toFixed(4)));
+              return o?.keyframes?.[k]?.length ? m.setKeyframe(b, selLayer.id, k, rel, val, tl.fps, lo, hi) : m.setParam(b, selLayer.id, k, val);
+            };
+            const cur = (b: Blueprint, k: string, d: number): number => { const o = b.operations.find(x => x.id === selLayer.id); const kk = o?.keyframes?.[k]; return kk?.length ? m.valueAt(kk, rel) : typeof o?.parameters?.[k] === "number" ? o.parameters[k] : d; };
             return { box, pivotAt: pivot(box, geo.anchor), label: selLayer.label || "Second object",
-              onMove: (dx: number, dy: number) => edit(b => m.setParam(m.setParam(b, selLayer.id, "x", +(cur(b, "x", 0) + dx).toFixed(4)), selLayer.id, "y", +(cur(b, "y", 0) + dy).toFixed(4)), `obj:${selLayer.id}`),
-              onScale: (f: number) => edit(b => m.setParam(b, selLayer.id, "scale", +Math.min(4, Math.max(0.02, cur(b, "scale", 0.5) * f)).toFixed(4)), `obj:${selLayer.id}`) }; })()} boxes={(() => { const o = bp.operations.find(x => x.id === sel); const q = o?.parameters ?? {};
+              onMove: (dx: number, dy: number) => edit(b => put(put(b, "x", cur(b, "x", 0) + dx), "y", cur(b, "y", 0) + dy), `obj:${selLayer.id}`),
+              onScale: (f: number) => edit(b => put(b, "scale", cur(b, "scale", 0.5) * f), `obj:${selLayer.id}`) }; })()} boxes={(() => { const o = bp.operations.find(x => x.id === sel); const q = o?.parameters ?? {};
             if (!o || o.type !== "studio_look" || !(typeof q.colour_light === "number" && q.colour_light > 0) || !Array.isArray(q.colour_zones) || !q.colour_zones.length) return null;
             return { list: q.colour_zones as any[], selected: Math.min(boxSel, q.colour_zones.length - 1), onSelect: setBoxSel,
               onChange: (i: number, patch: Record<string, any>) => edit(b => m.setParam(b, o.id, "colour_zones", (q.colour_zones as any[]).map((z, k) => k === i ? { ...z, ...patch } : z)), `box:${o.id}:${i}`) }; })()} zone={(() => { const o = bp.operations.find(x => x.id === sel); const q = o?.parameters ?? {};

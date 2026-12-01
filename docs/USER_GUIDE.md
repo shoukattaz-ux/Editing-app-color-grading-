@@ -362,3 +362,7 @@ Besides the main subject you can put a **second object** in the same scene. It i
 **Match the main subject:** right-click the object's clip → *Same grade as: …(main subject)*. This makes a grade for the object that **follows** the main grade: change one and both change. *Copy the grade of: …* makes a separate grade that only starts with the same settings. A linked grade keeps its own **Amount**, so the object can be a little weaker. From the main grade's own clip you can also choose *Also apply to: [object]* or *Also apply to: the background*. *Make independent* turns a linked grade into a normal one with the same settings.
 
 **Delete:** *Delete object and its effects* removes the object and the grades aimed at it.
+
+**Shadow and scene light for an object.** In the object's Properties: **Shadow** (with Shadow blur and how far it falls sideways and down) casts a soft shadow onto the scene behind it. **Ambient match** lets the scene's colour fall on the object, and **Light wrap** lets the scene's light wrap around its edges, so it looks like it belongs to the scene and not like a cut-out.
+
+**Motion path.** Position (X, Y), Size, Rotation and Opacity can be animated like other effects: press the stopwatch next to a value, move the playhead, and drag the object on the picture (or change the value) to add a keyframe there. The object glides between the keyframes. For a rotation that changes over time the object is rotated about its centre.

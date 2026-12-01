@@ -115,6 +115,8 @@ Timeline track: **background**
 
 A SECOND OBJECT in the scene: a video or a picture shot on a green screen (a dinosaur, a prop, another person). The app removes its green screen itself, then places it in the scene (position, size, rotation, flip, opacity) behind or in front of the main subject. It needs a background replacement, and it can have its own colour grade (a Color Grading set to 'apply to' this object). A video loops; a picture stays still.
 
+◆ = can be keyframed (animated over time).
+
 Timeline track: **layers**
 
 | parameter | type | default | range / values | description |
@@ -128,14 +130,20 @@ Timeline track: **layers**
 | `spill_strength` | number | `0.5` | 0.0 … 1.0 | Despill strength. |
 | `edge_erode` | integer | `0` | 0 … 10 px | Shrink the cut-out to remove a fringe. |
 | `edge_feather` | number | `0.0` | 0.0 … 20.0 px | Soften the edge of the cut-out. |
-| `x` | number | `0.0` | -1.5 … 1.5 | Move the object sideways (fraction of the frame width; 0 = centred). |
-| `y` | number | `0.0` | -1.5 … 1.5 | Move the object up (-) or down (+) (fraction of the frame height). |
-| `scale` | number | `0.5` | 0.02 … 4.0 | Size of the object (1 = it fits the whole frame). |
-| `rotation` | number | `0.0` | -180.0 … 180.0 deg | Rotate the object (clockwise). |
+| `x` ◆ | number | `0.0` | -1.5 … 1.5 | Move the object sideways (fraction of the frame width; 0 = centred). |
+| `y` ◆ | number | `0.0` | -1.5 … 1.5 | Move the object up (-) or down (+) (fraction of the frame height). |
+| `scale` ◆ | number | `0.5` | 0.02 … 4.0 | Size of the object (1 = it fits the whole frame). |
+| `rotation` ◆ | number | `0.0` | -180.0 … 180.0 deg | Rotate the object (clockwise). |
 | `flip` | boolean | `False` |  | Mirror the object left to right. |
 | `anchor` | enum | `bottom` | bottom, center | The point x and y are measured from: 'bottom' puts the object's feet on the bottom of the frame, 'center' centres it. |
-| `opacity` | number | `1.0` | 0.0 … 1.0 | Transparency of the object (1 = solid). |
+| `opacity` ◆ | number | `1.0` | 0.0 … 1.0 | Transparency of the object (1 = solid). |
 | `order` | enum | `behind` | behind, front | behind = between the background and the main subject; front = in front of the main subject. |
+| `shadow` | number | `0.0` | 0.0 … 1.0 | A soft shadow cast by the object onto the scene behind it (0 = none). |
+| `shadow_blur` | number | `28.0` | 1.0 … 120.0 px | How soft the shadow is. |
+| `shadow_dx` | number | `0.03` | -0.5 … 0.5 | How far the shadow falls sideways (fraction of the frame width). |
+| `shadow_dy` | number | `0.02` | -0.5 … 0.5 | How far the shadow falls down (fraction of the frame height). |
+| `ambient_match` | number | `0.0` | 0.0 … 1.0 | The scene's colour falls on the object (its light colour is picked up from the background behind it), so it belongs to the scene. |
+| `light_wrap` | number | `0.0` | 0.0 … 1.0 | The scene's light wraps around the object's edges, which removes the 'cut-out' look. |
 
 ## `color_grading` — Color Grading
 

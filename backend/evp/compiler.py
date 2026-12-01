@@ -674,15 +674,19 @@ def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | N
             m = "alphaextract" + ",erosion=coordinates=255" * p["edge_erode"] + (f",gblur=sigma={p['edge_feather']:.3f}" if p["edge_feather"] > 0 else "")
             a = g.add([a1, g.add([a2], m)], "alphamerge,format=rgba")
         if float(p["opacity"]) < 1.0 or "opacity" in kf:
-            oe = f"({to_expr(kf['opacity'], L.start)})" if "opacity" in kf else f"{float(p['opacity']):.4f}"
-            a = g.add([a], f"format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*{oe}'" if "opacity" in kf else f"format=rgba,colorchannelmixer=aa={float(p['opacity']):.4f}")
+            if "opacity" in kf:
+                oe = f"({to_expr(kf['opacity'], L.start, 'T')})"                                  # geq's time variable is T
+                a = g.add([a], f"format=gbrap,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*{oe}',format=rgba")
+            else:
+                a = g.add([a], f"format=rgba,colorchannelmixer=aa={float(p['opacity']):.4f}")
         if zoom_anim:
             zx = to_expr(kf["scale"], L.start)
             a = g.add([a], f"scale=w='trunc(iw*({zx})/2)*2':h='trunc(ih*({zx})/2)*2':eval=frame")
         rot_anim = "rotation" in kf
         if rot_anim or abs(float(p["rotation"])) > 1e-6:
             re = f"({to_expr(kf['rotation'], L.start)})" if rot_anim else f"{float(p['rotation']):.4f}"
-            a = g.add([a], f"rotate=a='({re})*PI/180':c=none:ow='rotw(({re})*PI/180)':oh='roth(({re})*PI/180)'" + ("" if rot_anim else ""))
+            if rot_anim: a = g.add([a], f"rotate=a='({re})*PI/180':c=none:ow='ceil(hypot(iw,ih)/2)*2':oh='ceil(hypot(iw,ih)/2)*2'")   # an animated angle needs room for every angle
+            else: a = g.add([a], f"rotate=a='({re})*PI/180':c=none:ow='rotw(({re})*PI/180)':oh='roth(({re})*PI/180)'")
         ox = f"({to_expr(kf['x'], L.start)})" if "x" in kf else f"{float(p['x']):.5f}"
         oy = f"({to_expr(kf['y'], L.start)})" if "y" in kf else f"{float(p['y']):.5f}"
         per_frame = any(n in kf for n in ("x", "y", "scale", "rotation"))
@@ -797,10 +801,20 @@ def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | N
             for ly in (plan.layers_for.get(r.id, []) if r else []):
                 ls = layer_stream(ly)
                 for gop in plan.grade_for_layer.get(ly.id, []): ls = grade_part(ls, gop)       # the object's own Color Gradings
-                en = enable(ly)
-                (behind if ly.params["order"] == "behind" else front).append((ls, en))
-            for ls, en in behind:
-                bgs = g.add([bgs, ls], "overlay=shortest=1:format=auto" + (f":enable='{en}'" if en else "") + ",format=rgba")
+                lp = ly.params
+                lsh = None
+                if lp["shadow"] > 0:                                                            # the object's cast shadow (under it)
+                    ls, tap = splitn(ls, 2)
+                    lsh = cast_shadow(tap, lp)
+                (behind if lp["order"] == "behind" else front).append((ls, enable(ly), lsh, ly))
+            def lay_over(base: str, item) -> str:
+                ls, en, lsh, ly = item
+                opt = f":enable='{en}'" if en else ""
+                if lsh: base = g.add([base, lsh], "overlay=shortest=1:format=auto" + opt + ",format=rgba")
+                if ly.params["ambient_match"] > 0 or ly.params["light_wrap"] > 0:               # the scene's colour and light on the object
+                    base, ls = integrate(base, ls, {"depth": 0.0, "ambient_match": float(ly.params["ambient_match"]), "light_wrap": float(ly.params["light_wrap"]), "wrap_width": 14.0})
+                return g.add([base, ls], "overlay=shortest=1:format=auto" + opt + ",format=rgba")
+            for item in behind: bgs = lay_over(bgs, item)
             sh = rfl = ctl = None
             fl = floor_for(r)
             want = [n for n, on in (("shadow", shadow), ("reflect", bool(fl) and rp["reflection"] > 0), ("contact", bool(fl) and rp["contact_shadow"] > 0)) if on]
@@ -820,8 +834,7 @@ def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | N
             for layer in (rfl, sh, ctl):                                 # reflection under the cast shadow under the contact shadow, all under the subject
                 if layer: bgs = g.add([bgs, layer], "overlay=shortest=1:format=auto,format=rgba")
             res = g.add([bgs, fg], "overlay=shortest=1:format=auto,format=rgba")
-            for ls, en in front:
-                res = g.add([res, ls], "overlay=shortest=1:format=auto" + (f":enable='{en}'" if en else "") + ",format=rgba")
+            for item in front: res = lay_over(res, item)
             return g.add([res], cs.rgb_to_yuv())
         amt = min(1.0, float(k.params.get("amount", 1.0)))
         if amt >= 0.9995: return ranged_block(cur, rng, build)

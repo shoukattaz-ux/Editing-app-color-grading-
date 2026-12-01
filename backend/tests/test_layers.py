@@ -203,3 +203,60 @@ def test_a_whole_export_shows_the_object_from_its_own_start_and_loops_a_video(pr
         return np.asarray(Image.open(io.BytesIO(raw)).convert("RGB"), dtype=float)
     assert find_red(at(0.5)) is None                                      # before the object's start: not there
     assert find_red(at(1.3)) is not None and find_red(at(2.4)) is not None    # shown, and still shown after the 1 s video would have ended (it loops)
+
+
+# ----------------------------------------------------------------------------------------------- shadow, scene light and motion
+def test_the_object_casts_a_soft_shadow(prep, media, objects):
+    plain, _ = frame(prep, media, objects, [KEY, BG, layer(scale=0.5, anchor="center", x=-0.3)])
+    shadowed, _ = frame(prep, media, objects, [KEY, BG, layer(scale=0.5, anchor="center", x=-0.3, shadow=0.8, shadow_blur=3, shadow_dx=0.06, shadow_dy=0.06)])
+    d = (plain.sum(2) - shadowed.sum(2))
+    assert d.max() > 40                                                                       # somewhere the background got darker: the shadow
+    ys, xs = np.where(d > 30)
+    box = find_red(shadowed)
+    assert xs.mean() > (box[0] + box[1]) / 2 and ys.mean() > (box[2] + box[3]) / 2              # it falls to the right and down (dx, dy > 0)
+    assert find_red(plain)[4] == find_red(shadowed)[4]                                         # the object itself is not changed by its own shadow
+
+
+def test_the_scenes_colour_falls_on_the_object(prep, media, objects):
+    blue_bg = dict(BG, parameters={"color": "#2040ff"})
+    plain, _ = frame(prep, media, objects, [KEY, blue_bg, layer(scale=0.5, anchor="center", x=-0.3, key=False)])
+    lit, _ = frame(prep, media, objects, [KEY, blue_bg, layer(scale=0.5, anchor="center", x=-0.3, key=False, ambient_match=1.0)])
+    a, b = plain[90, 64], lit[90, 64]                                                          # the middle of the red square (the unkeyed picture sits left of the middle)
+    assert a[0] > 200 and b[0] < a[0] - 40                                                     # the red is dimmed by the blue scene's colour
+
+
+def test_motion_x_y_and_opacity_match_the_static_look_at_every_time(prep, media, objects):
+    """the oracle of the animation tests: an animated frame equals a static render with the interpolated values"""
+    from evp.keyframes import Keyframe, value_at
+    kfs = {"x": [{"time": 0, "value": -0.3}, {"time": 2, "value": 0.2}], "y": [{"time": 0, "value": 0.1}, {"time": 2, "value": -0.1}],
+           "opacity": [{"time": 0, "value": 0.3}, {"time": 2, "value": 1.0}]}
+    anim_op = layer(scale=0.5, anchor="center"); anim_op["start"] = 0; anim_op["keyframes"] = kfs
+    for t in (0.4, 1.0, 1.7):
+        interp = {n: value_at([Keyframe(float(k["time"]), float(k["value"]), "linear") for k in v], t) for n, v in kfs.items()}
+        a, _ = frame(prep, media, objects, [KEY, BG, anim_op], t=t)
+        s, _ = frame(prep, media, objects, [KEY, BG, layer(scale=0.5, anchor="center", **interp)], t=t)
+        assert np.abs(a - s).max() <= 12, (t, np.abs(a - s).max())              # opacity goes through a 0-255 alpha plane: a couple of levels, never a shape / position error
+    base, _ = frame(prep, media, objects, [KEY, BG], t=0.2)
+    base2, _ = frame(prep, media, objects, [KEY, BG], t=1.8)
+    a0, _ = frame(prep, media, objects, [KEY, BG, anim_op], t=0.2)
+    a1, _ = frame(prep, media, objects, [KEY, BG, anim_op], t=1.8)
+    cx = lambda f, b0: np.where(np.abs(f - b0).max(2) > 25)[1].mean()                   # where the object is: the pixels that differ from the scene without it
+    assert cx(a1, base2) > cx(a0, base) + 60                                              # it really moved to the right between the keyframes
+
+
+def test_motion_scale_and_rotation_follow_the_keyframes(prep, media, objects):
+    op = layer(scale=0.5, anchor="center"); op["start"] = 0
+    op["keyframes"] = {"scale": [{"time": 0, "value": 0.3}, {"time": 2, "value": 0.9}], "rotation": [{"time": 0, "value": 0}, {"time": 2, "value": 45}]}
+    a0, _ = frame(prep, media, objects, [KEY, BG, op], t=0.1)
+    a1, _ = frame(prep, media, objects, [KEY, BG, op], t=1.9)
+    assert find_red(a1)[4] > 3 * find_red(a0)[4]                               # it grew
+    w0, w1 = find_red(a0), find_red(a1)
+    # the same size and angle as a static render at that time
+    s1, _ = frame(prep, media, objects, [KEY, BG, layer(scale=0.3 + 0.6 * 1.9 / 2, anchor="center", rotation=45 * 1.9 / 2)], t=1.9)
+    assert abs(find_red(s1)[4] - w1[4]) < 0.15 * w1[4]
+
+
+def test_keyframes_on_an_object_are_accepted_by_the_validator(prep, media, objects):
+    op = layer(scale=0.5); op["keyframes"] = {"x": [{"time": 0, "value": 0}, {"time": 1, "value": 0.2}]}
+    p = prep(bp(ops=[KEY, BG, op], assets=[{"id": "obj", "type": "image", "path": objects["png"]}]))
+    assert p.plan and not p.report.errors
