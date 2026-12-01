@@ -269,7 +269,7 @@ def hair_keep_mask(rgb: np.ndarray, pose: Pose, amount: float, reach: float) -> 
     if len(patches) < 2: return np.ones((H, W), np.float32)                                        # the skin cannot be measured (the face is at the picture's edge)
     pts = np.concatenate(patches); mu = pts.mean(0); sd = np.maximum(pts.std(0), np.array([22.0, 5.0, 5.0], np.float32))
     d = np.sqrt(((ycc[..., 1] - mu[1]) / sd[1]) ** 2 + ((ycc[..., 2] - mu[2]) / sd[2]) ** 2)
-    notskin = (d > 3.2) | (ycc[..., 0] < mu[0] - 2.2 * sd[0])
+    notskin = (ycc[..., 0] < 0.5 * mu[0]) | ((d > 3.2) & (ycc[..., 0] < 0.72 * mu[0]))                       # hair: really dark, or darker and a different colour than the skin (shadowed skin, metal and bright things are not hair)
     k = max(1, int(0.04 * pose.ied) | 1)
     notskin = cv2.morphologyEx(notskin.astype(np.uint8), cv2.MORPH_OPEN, np.ones((k, k), np.uint8))            # specks of the skin are not hair
     # the zone: the top of the head (above the brows) and a strip along each side of the face; `reach` lets the strips go down to the shoulders
