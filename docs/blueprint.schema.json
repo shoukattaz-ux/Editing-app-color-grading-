@@ -865,11 +865,11 @@
                       "default": true
                     },
                     "spill_strength": {
-                      "description": "Despill strength.",
+                      "description": "Despill strength (0.7 removes the green fringe of most footage).",
                       "type": "number",
                       "minimum": 0.0,
                       "maximum": 1.0,
-                      "default": 0.5
+                      "default": 0.7
                     },
                     "edge_erode": {
                       "description": "Shrink the cut-out to remove a fringe.",
@@ -879,11 +879,11 @@
                       "default": 0
                     },
                     "edge_feather": {
-                      "description": "Soften the edge of the cut-out.",
+                      "description": "Soften the edge of the cut-out (a little softness hides the keying line).",
                       "type": "number",
                       "minimum": 0.0,
                       "maximum": 20.0,
-                      "default": 0.0
+                      "default": 0.6
                     },
                     "x": {
                       "description": "Move the object sideways (fraction of the frame width; 0 = centred).",

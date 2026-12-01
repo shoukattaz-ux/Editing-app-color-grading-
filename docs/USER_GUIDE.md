@@ -287,7 +287,7 @@ Open **Ready-made** in the left bar for finished, tested sets of effects that yo
 
 - **Start to finish**: *Club night* (green-screen key with fine hair strands, club backdrop, face restoration and retouch, cinematic grade, finishing look) and the same with a 2x AI upscale (slow without a strong graphics card; it also sets the output size to twice the video).
 - **Green screen**: *Remove green screen (keeps fine hair)* (the professional key with Hair detail 70%, as used in the dance test), *Remove the background without a green screen (AI)*, a cut-out on a dark stage floor with shadow and reflection, and *Club lights: three coloured boxes*.
-- **Face**: natural portrait; soft skin glow.
+- **Face**: *Every face: restore, tone, retouch and relight* (up to 8 faces, natural GFPGAN, safe for commercial use) and *Every face, strongest detail (GPEN)* (non-commercial), plus natural portrait and soft skin glow.
 - **Colour**: cinematic teal and orange, moody night, golden hour, clean and punchy.
 - **Quality**: clean and sharp; 2x AI upscale.
 

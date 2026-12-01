@@ -127,9 +127,9 @@ Timeline track: **layers**
 | `similarity` | number | `0.12` | 0.01 … 1.0 | How close a pixel must be to the screen colour to become transparent. |
 | `blend` | number | `0.08` | 0.0 … 1.0 | Soft transition between removed and kept pixels. |
 | `spill_suppression` | boolean | `True` |  | Remove the green / blue colour cast from the object's edges. |
-| `spill_strength` | number | `0.5` | 0.0 … 1.0 | Despill strength. |
+| `spill_strength` | number | `0.7` | 0.0 … 1.0 | Despill strength (0.7 removes the green fringe of most footage). |
 | `edge_erode` | integer | `0` | 0 … 10 px | Shrink the cut-out to remove a fringe. |
-| `edge_feather` | number | `0.0` | 0.0 … 20.0 px | Soften the edge of the cut-out. |
+| `edge_feather` | number | `0.6` | 0.0 … 20.0 px | Soften the edge of the cut-out (a little softness hides the keying line). |
 | `x` ◆ | number | `0.0` | -1.5 … 1.5 | Move the object sideways (fraction of the frame width; 0 = centred). |
 | `y` ◆ | number | `0.0` | -1.5 … 1.5 | Move the object up (-) or down (+) (fraction of the frame height). |
 | `scale` ◆ | number | `0.5` | 0.02 … 4.0 | Size of the object (1 = it fits the whole frame). |
