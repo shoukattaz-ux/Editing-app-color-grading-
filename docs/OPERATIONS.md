@@ -142,13 +142,6 @@ Timeline track: **layers**
 | `shadow_blur` | number | `28.0` | 1.0 … 120.0 px | How soft the shadow is. |
 | `shadow_dx` | number | `0.03` | -0.5 … 0.5 | How far the shadow falls sideways (fraction of the frame width). |
 | `shadow_dy` | number | `0.02` | -0.5 … 0.5 | How far the shadow falls down (fraction of the frame height). |
-| `follow_head` | boolean | `False` |  | FOLLOW THE HEAD: the object (a wig, a hat, glasses) stays fixed to the main subject's head and moves, sizes and tilts with it. Place the object on the head at the moment 'follow_at', and it keeps that place for the rest of the clip. It follows the head in the picture (position, size, tilt), not turning or nodding. |
-| `follow_at` | number | `-1.0` | -1.0 … 36000.0 s | [follow_head] the moment (timeline seconds) where x, y, scale and rotation are exact: where you placed the object on the head. -1 = the start of the object. |
-| `follow_smooth` | number | `0.5` | 0.0 … 1.0 | [follow_head] smoothing of the tracked head movement: more = steadier, less = follows every small movement. |
-| `views` | views |  |  | [follow_head] OTHER VIEWS of the object for when the head turns: up to 8 pictures (assets) each with the head turn in degrees where it is shown, e.g. [{asset_id: wig_34, yaw: 35}, {asset_id: wig_side, yaw: 70}]. 'asset_id' of the object is the view for the head facing the camera (yaw 0). Positive yaw = the face turns towards the right of the picture. The app shows the view nearest to the head's turn and fades between the two nearest. Render all views from the same camera, centred on the head, in the same picture size. |
-| `views_mirror` | boolean | `True` |  | [views] a view for one side is also used, mirrored, for the other side (a wig is usually symmetrical), unless you give a view for that side yourself. |
-| `head_shadow` | number | `0.0` | 0.0 … 1.0 | [follow_head] the object casts a soft shadow on the forehead and face of the person (only on the face), so it sits on the head instead of floating. |
-| `hairline_blend` | number | `0.0` | 0.0 … 1.0 | [follow_head] softens the object's lower edge over the forehead, so a wig's hairline fades into the skin instead of ending in a hard line. |
 | `ambient_match` | number | `0.0` | 0.0 … 1.0 | The scene's colour falls on the object (its light colour is picked up from the background behind it), so it belongs to the scene. |
 | `light_wrap` | number | `0.0` | 0.0 … 1.0 | The scene's light wraps around the object's edges, which removes the 'cut-out' look. |
 

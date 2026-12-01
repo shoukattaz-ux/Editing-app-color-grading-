@@ -32,7 +32,6 @@ class Plan:
     masks: dict[str, list] = field(default_factory=dict)          # keyer id -> the garbage / keep masks that correct its matte
     layers_for: dict[str, list] = field(default_factory=dict)     # replacement id -> the second objects (layers) placed in its scene
     grade_for_layer: dict[str, list] = field(default_factory=dict)  # layer id -> the Color Gradings aimed at that second object
-    head_layers: dict = field(default_factory=dict)               # layer id -> ml.head.HeadRef: the object baked to follow the head (filled by the engine)
     layer_graded: set = field(default_factory=set)                # Color Gradings aimed at a second object (applied inside the layer, not on the whole picture)
 
     def restore_ops(self) -> list[Operation]:
@@ -152,8 +151,6 @@ def build_plan(bp: Blueprint, video: VideoInfo, rep: Report) -> Plan | None:
 
     # --- second objects (layers): placed inside the scene of the background replacement they overlap
     for ly in (o for o in ops if o.type == "layer"):
-        if ly.params.get("follow_head") and any(n in ly.keyframes for n in ("x", "y", "scale", "rotation")):
-            rep.warn("FOLLOW_HEAD_IGNORES_MOTION", f"'{ly.id}' follows the head, so its x / y / scale / rotation keyframes are ignored (opacity keyframes still work).", ly.id)
         reps = [r for r in ops if r.type == "background_replacement" and _overlap(r, ly)]
         if not reps:
             rep.warn("LAYER_NEEDS_BACKGROUND", f"'{ly.id}': a second object is placed in the scene of a background replacement, and none runs at this time, so the object is not shown.", ly.id)

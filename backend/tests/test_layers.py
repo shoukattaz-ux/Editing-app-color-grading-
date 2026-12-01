@@ -270,3 +270,17 @@ def test_grades_for_different_parts_do_not_warn_about_stacking(prep, media, obje
     ops2 = [KEY, BG, ly, grade("a", apply_to="subject"), grade("b", apply_to="subject")]                  # two grades for the SAME part really do stack
     p2 = prep(bp(ops=ops2, assets=[{"id": "obj", "type": "image", "path": objects["png"]}]))
     assert [w for w in p2.report.warnings if w.code == "OVERLAP_STACKED"]
+
+
+def test_a_transparent_picture_keeps_its_transparency_when_the_key_is_off(prep, media):
+    """a PNG with a transparent surround, placed with 'key' off, must not get an opaque black box"""
+    png = media["dir"] / "ring.png"
+    img = np.zeros((180, 320, 4), np.uint8); img[60:120, 130:190] = (255, 0, 0, 255)            # a red square, everything else transparent
+    Image.fromarray(img).save(png)
+    ops = [KEY, BG, layer(asset="obj", key=False, scale=0.6, anchor="center")]
+    p = prep(bp(ops=ops, assets=[{"id": "obj", "type": "image", "path": str(png)}]))
+    assert p.plan, [e.message for e in p.report.errors]
+    im = np.asarray(Image.open(io.BytesIO(render_frame(p.plan, media["video"], 1.0, None, str(media["dir"])))).convert("RGB"), dtype=float)
+    h, w = im.shape[:2]
+    assert is_red(im[h // 2, w // 2])                                                           # the square is there
+    assert abs(im[h // 2 + int(h * 0.3), w // 2 + int(w * 0.3)] - np.array([48, 48, 48])).max() < 30   # the transparent surround shows the background (#303030), not black

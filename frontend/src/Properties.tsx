@@ -250,16 +250,7 @@ function LightPattern({ op, edit }: { op: Op; edit: Edit }) {
 }
 
 /** A second object: what it is, and one-click grades for it */
-function LayerCard({ op, bp, edit, onSelect, t, importPicture }: { op: Op; bp: Blueprint; edit: Edit; onSelect: (id: string) => void; t: number; importPicture?: () => Promise<string | null> }) {
-  const views: { asset_id: string; yaw: number }[] = Array.isArray(op.parameters?.views) ? (op.parameters!.views as any[]) : [];
-  const setViews = (v: { asset_id: string; yaw: number }[]) => edit(b => m.setParam(b, op.id, "views", v.length ? v : undefined), `p:${op.id}:views`);
-  const addView = async () => { const id = importPicture ? await importPicture() : null; if (id && views.length < 8) setViews([...views, { asset_id: id, yaw: views.length ? Math.min(90, Math.max(...views.map(v => v.yaw)) + 20) : 35 }]); };
-  const pr = op.parameters ?? {};
-  const following = pr.follow_head === true;
-  const smooth = typeof pr.follow_smooth === "number" ? pr.follow_smooth : 0.5;
-  const hasKf = ["x", "y", "scale", "rotation"].some(k => op.keyframes?.[k]?.length);
-  const setP = (k: string, v: number | boolean | undefined) => edit(b => m.setParam(b, op.id, k, v), `p:${op.id}:${k}`);
-  const fixHere = () => edit(b => [["follow_head", true], ["follow_at", +t.toFixed(3)]].reduce((acc, [k, v]) => m.setParam(acc, op.id, k as string, v as any), b), `p:${op.id}:follow`);
+function LayerCard({ op, bp, edit, onSelect }: { op: Op; bp: Blueprint; edit: Edit; onSelect: (id: string) => void }) {
   const grades = bp.operations.filter(o => o.type === "color_grading" && !m.isLayerChild(bp, o));
   const mine = m.layerGrades(bp, op.id);
   const add = (from?: { id: string; mode: "link" | "copy" }) => { const r = m.addLayerGrade(bp, op.id, from); if (r.id) { edit(() => r.bp); onSelect(r.id); } };
@@ -275,37 +266,6 @@ function LayerCard({ op, bp, edit, onSelect, t, importPicture }: { op: Op; bp: B
       {grades.length > 0 && <div className="btn-row" role="group" aria-label="Use another grade">
         {grades.slice(0, 4).map(g => <Btn key={g.id} icon="link" label={`Same as: ${m.gradeName(g)}`} onClick={() => add({ id: g.id, mode: "link" })} title="A grade for this object that follows that grade: change one and both change" />)}
       </div>}
-      <div className="followhead">
-        <div className="master-head"><h4>Follow the head</h4><span className="muted small">{following ? "on" : "off"}</span></div>
-        <p className="muted small">For a wig, hat or glasses (a PNG with a transparent background, <b>Remove its green screen</b> off). Move the playhead to a frame where the main subject faces the camera, place the object on the head, then press the button: the object then stays on the head as it moves, comes closer and tilts. It follows the head in 2D only: it does not turn with the head. <b>Make it look natural</b> adds a soft shadow on the forehead and softens the hairline. It does not hide the person's own hair.</p>
-        <div className="btn-row">
-          <Btn icon="eye" label="Fix to the head at the playhead" onClick={fixHere} title="Turn following on, using this moment as the place where the object sits on the head" />
-          {following && <Btn label="Stop following" onClick={() => setP("follow_head", undefined)} />}
-        </div>
-        {following && <div className="btn-row">
-          <Btn icon="bolt" label="Make it look natural" onClick={() => edit(b => [["head_shadow", 0.5], ["hairline_blend", 0.5]].reduce((acc, [k, v]) => m.setParam(acc, op.id, k as string, v as any), b), `p:${op.id}:natural`)} title="Add a soft shadow on the forehead and soften the hairline" />
-        </div>}
-        {following && [["head_shadow", "Forehead shadow", 0], ["hairline_blend", "Soft hairline", 0]].map(([k, label, d]) => {
-          const v = typeof pr[k as string] === "number" ? (pr[k as string] as number) : (d as number);
-          return <label className="field" key={k as string}><span className="fl">{label as string} <em>{Math.round(v * 100)}%</em></span>
-            <input type="range" min={0} max={1} step={0.01} value={v} onChange={e => setP(k as string, +e.target.value)} aria-label={label as string} /></label>;
-        })}
-        {following && <div className="viewslist">
-          <div className="master-head"><h4>Views for head turns</h4><span className="muted small">{views.length ? `${views.length} extra` : "front only"}</span></div>
-          <p className="muted small">The object's picture is the view for a head facing the camera. Add pictures of the same object seen from the side (rendered from the same camera and centred on the head), each with the head turn in degrees where it is shown. A view for one side is also used, mirrored, for the other.</p>
-          {views.map((v, i) => <div className="btn-row" key={i}>
-            <span className="small" title={v.asset_id}>{v.asset_id}</span>
-            <input type="number" min={-90} max={90} step={5} value={v.yaw} aria-label={`Head turn for ${v.asset_id}`} onChange={e => setViews(views.map((w, k) => k === i ? { ...w, yaw: Math.max(-90, Math.min(90, +e.target.value || 0)) } : w))} />°
-            <Btn icon="trash" label="" onClick={() => setViews(views.filter((_, k) => k !== i))} title="Remove this view" />
-          </div>)}
-          <div className="btn-row"><Btn icon="plus" label="Add a view picture…" onClick={addView} disabled={!importPicture || views.length >= 8} title="A picture of the object turned, for when the head turns" />
-            {views.length > 0 && <label className="small"><input type="checkbox" checked={op.parameters?.views_mirror !== false} onChange={e => setP("views_mirror", e.target.checked ? undefined : false)} /> mirror for the other side</label>}</div>
-        </div>}
-        {following && <label className="field"><span className="fl">Smoothing <em>{Math.round(smooth * 100)}%</em></span>
-          <input type="range" min={0} max={1} step={0.01} value={smooth} onChange={e => setP("follow_smooth", +e.target.value)} aria-label="Head following smoothing" /></label>}
-        {following && hasKf && <div className="issue warning">This object has x / y / size / rotation keyframes. They are ignored while it follows the head.</div>}
-        {following && <p className="muted small">Fixed at {typeof pr.follow_at === "number" && pr.follow_at >= 0 ? `${(pr.follow_at as number).toFixed(2)} s` : "the start of the object"}. A face must be found there, or the object stays where it is.</p>}
-      </div>
       <p className="muted small">Right-click the object's clip in the timeline to expand its effects, copy another grade's settings, or make a grade independent.</p>
     </section>);
 }
@@ -623,14 +583,14 @@ function MasterAmount({ op, spec, edit }: { op: Op; spec: ParamSpec; edit: Edit 
     </section>);
 }
 
-export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, selClip, edit, t, setT, issues, onReapply, onSelect, onSelectClip, onCut, onDeleteClip, importAsset, importPicture, plateNotes, keyDoctor, cameraNotes, hairNotes, floorNotes }: {
+export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, selClip, edit, t, setT, issues, onReapply, onSelect, onSelectClip, onCut, onDeleteClip, importAsset, plateNotes, keyDoctor, cameraNotes, hairNotes, floorNotes }: {
   floorNotes?: Record<string, { y: number; cut: boolean }>;
   hairNotes?: Record<string, { used: number; skipped: number }>;
   cameraNotes?: Record<string, CameraNote>;
   enhanceNotes?: Record<string, EnhanceNote>;
   api?: Api;
   keyDoctor?: (opId: string) => Promise<any>;
-  importAsset?: () => Promise<string | null>; importPicture?: () => Promise<string | null>; plateNotes?: Record<string, { used: number; rejected: number }>;
+  importAsset?: () => Promise<string | null>; plateNotes?: Record<string, { used: number; rejected: number }>;
   bp: Blueprint; schema: Schema; video: VideoInfo | null; layout: m.Layout; sel: string | null; selClip: string | null; edit: Edit; t: number; setT: (t: number) => void; issues: Issue[];
   onReapply: () => void; onSelect: (id: string | null) => void; onSelectClip: (id: string | null) => void; onCut: () => void; onDeleteClip: () => void;
 }) {
@@ -667,7 +627,7 @@ export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, 
       {op.type === "color_grading" && <AutoEnhance op={op} edit={edit} note={enhanceNotes?.[op.id]} />}
       {op.type === "color_grading" && <Cinematic op={op} edit={edit} video={video} />}
       {op.type === "face_restoration" && <FaceRestoration op={op} edit={edit} api={api} />}
-      {op.type === "layer" && <LayerCard op={op} bp={bp} edit={edit} onSelect={onSelect} t={t} importPicture={importPicture} />}
+      {op.type === "layer" && <LayerCard op={op} bp={bp} edit={edit} onSelect={onSelect} />}
       {op.type === "matte_mask" && <MaskTools op={op} edit={edit} />}
       {op.type === "background_replacement" && <FloorFx op={op} edit={edit} note={floorNotes?.[op.id]} />}
       {(op.type === "studio_look" || op.type === "face_relighting") && <MasterLight ops={[op]} edit={edit} />}
@@ -681,7 +641,7 @@ export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, 
       {op.type === "color_grading" && <section><h4>Colour wheels</h4><ColorWheels op={op} edit={edit} /></section>}
       <section>
         <h4>{spec?.parameters.amount ? "Fine-tune" : "Parameters"}</h4>
-        {spec ? Object.entries(spec.parameters).filter(([k, ps]) => k !== "amount" && ps.type !== "views" && ps.type !== "boxes" && !(op.type === "color_grading" && (k === "lift" || k === "gamma_rgb" || k === "gain"))).map(([k, ps]) => (
+        {spec ? Object.entries(spec.parameters).filter(([k]) => k !== "amount" && !(op.type === "color_grading" && (k === "lift" || k === "gamma_rgb" || k === "gain"))).map(([k, ps]) => (
           <ParamField key={k} name={k} spec={ps} op={op} bp={bp} t={t} fps={fps} opLen={Math.max(1 / fps, end - op.start)} edit={edit} setT={setT} />))
           : <p className="muted">Unknown operation type — see Blueprint errors.</p>}
       </section>
