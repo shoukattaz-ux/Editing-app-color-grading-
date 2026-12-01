@@ -976,6 +976,25 @@
                       "maximum": 0.5,
                       "default": 0.02
                     },
+                    "follow_head": {
+                      "description": "FOLLOW THE HEAD: the object (a wig, a hat, glasses) stays fixed to the main subject's head and moves, sizes and tilts with it. Place the object on the head at the moment 'follow_at', and it keeps that place for the rest of the clip. It follows the head in the picture (position, size, tilt), not turning or nodding.",
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "follow_at": {
+                      "description": "[follow_head] the moment (timeline seconds) where x, y, scale and rotation are exact: where you placed the object on the head. -1 = the start of the object.",
+                      "type": "number",
+                      "minimum": -1.0,
+                      "maximum": 36000.0,
+                      "default": -1.0
+                    },
+                    "follow_smooth": {
+                      "description": "[follow_head] smoothing of the tracked head movement: more = steadier, less = follows every small movement.",
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0,
+                      "default": 0.5
+                    },
                     "ambient_match": {
                       "description": "The scene's colour falls on the object (its light colour is picked up from the background behind it), so it belongs to the scene.",
                       "type": "number",

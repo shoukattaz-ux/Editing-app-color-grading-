@@ -366,3 +366,17 @@ Besides the main subject you can put a **second object** in the same scene. It i
 **Shadow and scene light for an object.** In the object's Properties: **Shadow** (with Shadow blur and how far it falls sideways and down) casts a soft shadow onto the scene behind it. **Ambient match** lets the scene's colour fall on the object, and **Light wrap** lets the scene's light wrap around its edges, so it looks like it belongs to the scene and not like a cut-out.
 
 **Motion path.** Position (X, Y), Size, Rotation and Opacity can be animated like other effects: press the stopwatch next to a value, move the playhead, and drag the object on the picture (or change the value) to add a keyframe there. The object glides between the keyframes. For a rotation that changes over time the object is rotated about its centre.
+
+### Follow the head (a wig, a hat, glasses)
+
+A second object can **stay on the main subject's head** as the person moves.
+
+1. Use a picture of the wig / hat / glasses with a **transparent background** (a PNG). In the object's card, turn **Remove its green screen** off (the *key* parameter), so the transparency is kept.
+2. Move the playhead to a moment where the person **faces the camera**, and place the object on the head (drag and resize it on the picture).
+3. Press **Fix to the head at the playhead**. From then on the object moves, grows and tilts with the head. **Smoothing** removes jitter (more smoothing = steadier but slightly late).
+
+What it does, honestly:
+- It follows the head in **2D**: position, size (coming closer / going away) and tilt of the head. It does **not** turn with the head when the person looks left or right, or nods. Use it for mostly front-facing footage.
+- It does **not** hide the person's own hair, and it adds no shadow on the forehead, so a wig will look pasted on if the real hair sticks out. Pick an object that is bigger than the hair, or one that sits on top of it (hat, headband, glasses).
+- The object's x / y / size / rotation keyframes are ignored while it follows the head (opacity keyframes still work). If several faces are visible, the largest one is followed. If no face is found where you fixed the object, it stays where it is.
+- The head is tracked once and kept in the project's cache, so the preview and the export agree.

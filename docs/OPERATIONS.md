@@ -142,6 +142,9 @@ Timeline track: **layers**
 | `shadow_blur` | number | `28.0` | 1.0 … 120.0 px | How soft the shadow is. |
 | `shadow_dx` | number | `0.03` | -0.5 … 0.5 | How far the shadow falls sideways (fraction of the frame width). |
 | `shadow_dy` | number | `0.02` | -0.5 … 0.5 | How far the shadow falls down (fraction of the frame height). |
+| `follow_head` | boolean | `False` |  | FOLLOW THE HEAD: the object (a wig, a hat, glasses) stays fixed to the main subject's head and moves, sizes and tilts with it. Place the object on the head at the moment 'follow_at', and it keeps that place for the rest of the clip. It follows the head in the picture (position, size, tilt), not turning or nodding. |
+| `follow_at` | number | `-1.0` | -1.0 … 36000.0 s | [follow_head] the moment (timeline seconds) where x, y, scale and rotation are exact: where you placed the object on the head. -1 = the start of the object. |
+| `follow_smooth` | number | `0.5` | 0.0 … 1.0 | [follow_head] smoothing of the tracked head movement: more = steadier, less = follows every small movement. |
 | `ambient_match` | number | `0.0` | 0.0 … 1.0 | The scene's colour falls on the object (its light colour is picked up from the background behind it), so it belongs to the scene. |
 | `light_wrap` | number | `0.0` | 0.0 … 1.0 | The scene's light wraps around the object's edges, which removes the 'cut-out' look. |
 

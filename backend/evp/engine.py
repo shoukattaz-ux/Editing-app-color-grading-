@@ -2,7 +2,7 @@
 from __future__ import annotations
 from . import fsutil
 from . import proc
-import os, shutil, signal, subprocess, tempfile, threading, time, uuid
+import hashlib, json, os, shutil, signal, subprocess, tempfile, threading, time, uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -287,6 +287,43 @@ def ensure_references(plan: Plan, source: str, cache_dir: str) -> None:
         curves = match_curves(np.ascontiguousarray(frame), np.ascontiguousarray(ref), lk.params["reference_strength"])
         f.parent.mkdir(parents=True, exist_ok=True); f.write_text(_json.dumps(curves), encoding="utf-8")
         plan.look_curves[lk.id] = curves
+
+
+def ensure_head_layers(plan: Plan, source: str, cache_dir: str, progress=None, cancel=None, frame: int | None = None) -> None:
+    """second objects that FOLLOW THE HEAD: track the main subject's head, then bake the object moved with it (ml/head.py). Nothing happens without such an object."""
+    plan.head_layers = {}
+    work = [(r, ly) for r in plan.steps if r.type == "background_replacement" for ly in plan.layers_for.get(r.id, []) if ly.params.get("follow_head")]
+    if not work: return
+    from .ml import head
+    from .compiler import ColorSpec
+    import hashlib
+    out = plan.blueprint.output
+    W, H, fps = out.width, out.height, out.fps
+    cs = ColorSpec.of(plan.video)
+    for r, ly in work:
+        end = min(ly.end_frame, plan.total_frames)
+        fa = float(ly.params["follow_at"])
+        ref_f = ly.start_frame if fa < 0 else min(max(round(fa * fps), ly.start_frame), max(ly.start_frame, end - 1))
+        if frame is None: rng = range(ly.start_frame, end)
+        else:
+            if frame < ly.start_frame or frame >= end: continue                       # the object is not on screen at this frame
+            rng = range(frame, frame + 1)
+        if len(rng) == 0: continue
+        smooth = float(ly.params["follow_smooth"])
+        cb = (lambda i, n, ly=ly: progress(i, n, ly.id, "Tracking the head for")) if progress else None
+        poses = head.head_poses(source, W, H, fps, rng, cache_dir, smooth, plan.edl, cb, cancel)
+        ref_pose = head.head_poses(source, W, H, fps, range(ref_f, ref_f + 1), cache_dir, smooth, plan.edl, None, cancel)[ref_f]
+        if ref_pose is None: continue                                                  # no face where the object was fixed: it stays where it is
+        asset = plan.blueprint.assets[ly.params["asset_id"]]
+        digest = hashlib.sha1(json.dumps([[round(v, 2) for v in (poses[f].to_list() if poses[f] else [0, 0, 0, 0])] for f in rng]).encode()).hexdigest()[:12]
+        key = head.bake_key(ly, ref_pose, digest, asset.resolved, r.params, W, H, fps, rng.start, len(rng), plan.edl)
+        path = Path(cache_dir) / "head" / f"layer_{key}.mkv"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with fsutil.exclusive(path):
+            if not path.is_file():
+                head.bake_layer(ly, asset.resolved, asset.type, r.params, W, H, fps, rng, poses, ref_pose, path, cs,
+                                (lambda i, n, ly=ly: progress(i, n, ly.id, "Placing the object on the head")) if progress else None, cancel)
+        plan.head_layers[ly.id] = head.HeadRef(str(path), rng.start, len(rng), sum(1 for f in rng if poses[f] is not None))
 
 
 def ensure_mattes(plan: Plan, source: str, cache_dir: str, progress=None, cancel=None, frame: int | None = None) -> None:
@@ -703,6 +740,7 @@ def render_frame(plan: Plan, source: str, t: float, scale_width: int | None = 96
         ensure_references(plan, source, wd)
         ensure_floor(plan, source, wd); ensure_light_box(plan, source, wd); ensure_enhance(plan, source, wd)
     ensure_mattes(plan, source, wd, frame=round(t * plan.blueprint.output.fps))
+    ensure_head_layers(plan, source, wd, frame=round(t * plan.blueprint.output.fps))
     if view and not any(o.type in ("chroma_key", "background_removal") for o in plan.steps):
         raise ValueError("There is no keying (chroma key / background removal) in this project, so there is no matte to show")
     c = compile_plan(plan, source, "-", RenderOptions(scale_width=scale_width, t_start=t, frame_only=True, view=view), wd)

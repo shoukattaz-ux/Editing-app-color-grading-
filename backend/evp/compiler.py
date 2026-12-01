@@ -166,6 +166,23 @@ class _Graph:
         return ";".join(self.parts)
 
 
+def layer_sprite_filters(p: dict, cs: "ColorSpec", W: int, H: int, fps: float, skip: int = 0, k: float = 1.0) -> list[str]:
+    """the filters that turn a second object's asset into its keyed rgba picture: timed to the frame rate (the first `skip` frames dropped),
+    sized to fit the W x H frame times `k`, keyed by its own screen colour (or kept as it is), mirrored if asked. Shared by the render and by the head-following bake."""
+    fit = f"min({W}/iw,{H}/ih)"
+    chain = [f"fps={fps:g}", "setpts=N"] + ([f"trim=start_frame={skip},setpts=N"] if skip else [])
+    chain += [f"scale=w='trunc(iw*{fit}*{k}/2)*2':h='trunc(ih*{fit}*{k}/2)*2':flags=lanczos"]
+    if p["key"]:
+        chain += ["format=gbrp", cs.rgb_to_yuv("yuva444p"), f"chromakey=color={hex0x(p['key_color'])}:similarity={p['similarity']:.4f}:blend={p['blend']:.4f}"]
+        dom = _dominant(p["key_color"])
+        if p["spill_suppression"] and dom: chain.append(f"despill=type={dom}:mix={p['spill_strength']:.3f}:expand=0")
+        chain.append(cs.yuv_to_rgb("rgba"))
+    else:
+        chain.append("format=rgba")
+    if p["flip"]: chain.append("hflip")
+    return chain
+
+
 def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | None = None,
                  work_dir: str | None = None) -> Compiled:
     opts = opts or RenderOptions()
@@ -645,40 +662,36 @@ def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | N
         rch = g.add([rc], f"extractplanes=r,{up(1 + 2 * k)}")
         return g.add([g.add([gch, bch, rch], "mergeplanes=0x001020:gbrp")], cs.rgb_to_yuv())
 
+    def layer_opacity(a: str, L: Operation) -> str:
+        p, kf = L.params, L.keyframes
+        if "opacity" in kf:
+            oe = f"({to_expr(kf['opacity'], L.start, 'T')})"                                  # geq's time variable is T
+            return g.add([a], f"format=gbrap,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*{oe}',format=rgba")
+        if float(p["opacity"]) < 1.0:
+            return g.add([a], f"format=rgba,colorchannelmixer=aa={float(p['opacity']):.4f}")
+        return a
+
     def layer_stream(L: Operation) -> str:
         """a SECOND OBJECT as a W x H transparent rgba layer: the asset (a video that loops, or a still picture) keyed by its own screen colour, then placed
-        (size, rotation, flip, position, opacity). It starts at the layer's own start; before that the layer is empty (transparent)."""
+        (size, rotation, flip, position, opacity). It starts at the layer's own start; before that the layer is empty (transparent).
+        An object that follows the head comes from a baked file instead (see ml/head.py): the same picture, moved with the head for every frame."""
         p = L.params
+        head = plan.head_layers.get(L.id)
+        if head is not None:
+            placed = g.add([cached_stream(head.path, head, "start_mode=add:stop_mode=add:color=black@0")], f"scale={W}:{H},format=rgba")
+            return layer_opacity(placed, L)
         idx = asset_idx(p["asset_id"])
         n0 = max(0, seek_f - L.start_frame)                                  # this render starts n0 frames after the object's own start: skip them
         gap = max(0, L.start_frame - seek_f)                                 # ... or the object starts gap frames after this render starts: transparent until then
-        base = f"fps={fps:g},setpts=N" + (f",trim=start_frame={n0},setpts=N" if n0 else "")
-        # the object fits the frame (contain) at scale 1; scale multiplies that
-        fit = f"min({W}/iw,{H}/ih)"
         k = max(0.02, float(p["scale"]))
         kf = L.keyframes
         zoom_anim = "scale" in kf
-        size = f"scale=w='trunc(iw*{fit}*{1.0 if zoom_anim else k}/2)*2':h='trunc(ih*{fit}*{1.0 if zoom_anim else k}/2)*2':flags=lanczos"
-        chain = [base, size, "format=gbrp"]
-        if p["key"]:
-            chain += [cs.rgb_to_yuv("yuva444p"), f"chromakey=color={hex0x(p['key_color'])}:similarity={p['similarity']:.4f}:blend={p['blend']:.4f}"]
-            dom = _dominant(p["key_color"])
-            if p["spill_suppression"] and dom: chain.append(f"despill=type={dom}:mix={p['spill_strength']:.3f}:expand=0")
-            chain.append(cs.yuv_to_rgb("rgba"))
-        else:
-            chain.append("format=rgba")
-        if p["flip"]: chain.append("hflip")
-        a = g.add([f"{idx}:v"], ",".join(chain))
+        a = g.add([f"{idx}:v"], ",".join(layer_sprite_filters(p, cs, W, H, fps, n0, 1.0 if zoom_anim else k)))
         if p["key"] and (p["edge_erode"] or p["edge_feather"] > 0):
             a1, a2 = g.split(a)
             m = "alphaextract" + ",erosion=coordinates=255" * p["edge_erode"] + (f",gblur=sigma={p['edge_feather']:.3f}" if p["edge_feather"] > 0 else "")
             a = g.add([a1, g.add([a2], m)], "alphamerge,format=rgba")
-        if float(p["opacity"]) < 1.0 or "opacity" in kf:
-            if "opacity" in kf:
-                oe = f"({to_expr(kf['opacity'], L.start, 'T')})"                                  # geq's time variable is T
-                a = g.add([a], f"format=gbrap,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*{oe}',format=rgba")
-            else:
-                a = g.add([a], f"format=rgba,colorchannelmixer=aa={float(p['opacity']):.4f}")
+        a = layer_opacity(a, L)
         if zoom_anim:
             zx = to_expr(kf["scale"], L.start)
             a = g.add([a], f"scale=w='trunc(iw*({zx})/2)*2':h='trunc(ih*({zx})/2)*2':eval=frame")

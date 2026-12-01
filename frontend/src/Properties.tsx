@@ -250,7 +250,13 @@ function LightPattern({ op, edit }: { op: Op; edit: Edit }) {
 }
 
 /** A second object: what it is, and one-click grades for it */
-function LayerCard({ op, bp, edit, onSelect }: { op: Op; bp: Blueprint; edit: Edit; onSelect: (id: string) => void }) {
+function LayerCard({ op, bp, edit, onSelect, t }: { op: Op; bp: Blueprint; edit: Edit; onSelect: (id: string) => void; t: number }) {
+  const pr = op.parameters ?? {};
+  const following = pr.follow_head === true;
+  const smooth = typeof pr.follow_smooth === "number" ? pr.follow_smooth : 0.5;
+  const hasKf = ["x", "y", "scale", "rotation"].some(k => op.keyframes?.[k]?.length);
+  const setP = (k: string, v: number | boolean | undefined) => edit(b => m.setParam(b, op.id, k, v), `p:${op.id}:${k}`);
+  const fixHere = () => edit(b => [["follow_head", true], ["follow_at", +t.toFixed(3)]].reduce((acc, [k, v]) => m.setParam(acc, op.id, k as string, v as any), b), `p:${op.id}:follow`);
   const grades = bp.operations.filter(o => o.type === "color_grading" && !m.isLayerChild(bp, o));
   const mine = m.layerGrades(bp, op.id);
   const add = (from?: { id: string; mode: "link" | "copy" }) => { const r = m.addLayerGrade(bp, op.id, from); if (r.id) { edit(() => r.bp); onSelect(r.id); } };
@@ -266,6 +272,18 @@ function LayerCard({ op, bp, edit, onSelect }: { op: Op; bp: Blueprint; edit: Ed
       {grades.length > 0 && <div className="btn-row" role="group" aria-label="Use another grade">
         {grades.slice(0, 4).map(g => <Btn key={g.id} icon="link" label={`Same as: ${m.gradeName(g)}`} onClick={() => add({ id: g.id, mode: "link" })} title="A grade for this object that follows that grade: change one and both change" />)}
       </div>}
+      <div className="followhead">
+        <div className="master-head"><h4>Follow the head</h4><span className="muted small">{following ? "on" : "off"}</span></div>
+        <p className="muted small">For a wig, hat or glasses (a PNG with a transparent background, <b>Remove its green screen</b> off). Move the playhead to a frame where the main subject faces the camera, place the object on the head, then press the button: the object then stays on the head as it moves, comes closer and tilts. It follows the head in 2D only: it does not turn with the head, and it does not hide the person's own hair.</p>
+        <div className="btn-row">
+          <Btn icon="eye" label="Fix to the head at the playhead" onClick={fixHere} title="Turn following on, using this moment as the place where the object sits on the head" />
+          {following && <Btn label="Stop following" onClick={() => setP("follow_head", undefined)} />}
+        </div>
+        {following && <label className="field"><span className="fl">Smoothing <em>{Math.round(smooth * 100)}%</em></span>
+          <input type="range" min={0} max={1} step={0.01} value={smooth} onChange={e => setP("follow_smooth", +e.target.value)} aria-label="Head following smoothing" /></label>}
+        {following && hasKf && <div className="issue warning">This object has x / y / size / rotation keyframes. They are ignored while it follows the head.</div>}
+        {following && <p className="muted small">Fixed at {typeof pr.follow_at === "number" && pr.follow_at >= 0 ? `${(pr.follow_at as number).toFixed(2)} s` : "the start of the object"}. A face must be found there, or the object stays where it is.</p>}
+      </div>
       <p className="muted small">Right-click the object's clip in the timeline to expand its effects, copy another grade's settings, or make a grade independent.</p>
     </section>);
 }
@@ -627,7 +645,7 @@ export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, 
       {op.type === "color_grading" && <AutoEnhance op={op} edit={edit} note={enhanceNotes?.[op.id]} />}
       {op.type === "color_grading" && <Cinematic op={op} edit={edit} video={video} />}
       {op.type === "face_restoration" && <FaceRestoration op={op} edit={edit} api={api} />}
-      {op.type === "layer" && <LayerCard op={op} bp={bp} edit={edit} onSelect={onSelect} />}
+      {op.type === "layer" && <LayerCard op={op} bp={bp} edit={edit} onSelect={onSelect} t={t} />}
       {op.type === "matte_mask" && <MaskTools op={op} edit={edit} />}
       {op.type === "background_replacement" && <FloorFx op={op} edit={edit} note={floorNotes?.[op.id]} />}
       {(op.type === "studio_look" || op.type === "face_relighting") && <MasterLight ops={[op]} edit={edit} />}

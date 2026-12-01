@@ -75,6 +75,15 @@ const serveDist = () => { const types = { ".html": "text/html", ".js": "text/jav
     // the Properties card: add a grade for this object
     await page.click(".layercard >> text=Add a colour grade for this object"); await page.waitForTimeout(1000);
     check((await ops()).some(o => o.type === "color_grading" && o.parameters && o.parameters.layer_id === lay.id), "the card's button adds a grade for this object");
+    // follow the head: the button turns it on at the playhead; the keyframe warning shows; Stop turns it off
+    await page.click(".timeline .clip.layerclip");
+    await page.click(".followhead >> text=Fix to the head at the playhead"); await page.waitForTimeout(2500);
+    lay = (await ops()).find(o => o.type === "layer");
+    check(lay.parameters.follow_head === true && lay.parameters.follow_at > 0.3, "'Fix to the head at the playhead' turns following on at the playhead time", JSON.stringify([lay.parameters.follow_head, lay.parameters.follow_at]));
+    check(await page.locator(".followhead .issue.warning").count() === 1, "the card warns that the x keyframes are ignored while following");
+    await page.click(".followhead >> text=Stop following"); await page.waitForTimeout(2500);
+    lay = (await ops()).find(o => o.type === "layer");
+    check(!lay.parameters.follow_head, "Stop following turns it off");
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     check(errs.length === 0, "no page errors", errs.join(" | ").slice(0, 200));
   } finally { await browser.close(); be.proc.kill(); web.close(); }
