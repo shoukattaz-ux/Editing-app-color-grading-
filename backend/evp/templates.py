@@ -13,7 +13,7 @@ def _op(i: str, t: str, **p: Any) -> dict:
     return {"id": i, "type": t, "parameters": p}                  # no start/end = the whole video
 
 
-_KEY = _op("key", "background_removal", mode="screen", hair_detail=0.6)        # professional green-screen key; the AI restores fine hair strands at the edge
+_KEY = _op("key", "background_removal", mode="screen", hair_detail=0.7, edge_soften=0.1)        # professional green-screen key; the AI restores fine hair strands at the edge
 _BG = _op("bg", "background_replacement", color="#0b0b2e", fit="cover", subject_anchor="bottom", contact_shadow=0.3, reflection=0.15)
 _FACE = [_op("fr", "face_restoration", strength=0.5), _op("skin", "skin_retouch", amount=0.4), _op("tone", "face_tone_correction"),
          _op("light", "face_relighting", key_intensity=0.4)]
@@ -66,8 +66,12 @@ TEMPLATES: list[dict] = [
        "Slow on a computer without a strong graphics card.",
        [_KEY, _BG, _op("clean", "video_enhancement", denoise=0.3, sharpen=0.2), *_FACE, _CINE, _STUDIO,
         _op("up", "ai_upscale", model="general", quality="fast")], "A green-screen video", 2),
-    _t("clean_green_cutout", "Green screen", "Clean green-screen cut-out",
-       "Removes the green and keeps the fine hair strands. Add any background afterwards.", [_KEY], "A green-screen video"),
+    _t("clean_green_cutout", "Green screen", "Remove green screen (keeps fine hair)",
+       "The professional green or blue screen key: finds the screen colour by itself, copes with uneven lighting, and the AI brings back fine hair strands at the edge (Hair detail 70%). "
+       "Add any background afterwards. Raise or lower Hair detail in Properties: more catches finer strands, less trusts the key alone.", [_KEY], "A green-screen video or photo"),
+    _t("remove_bg_ai", "Green screen", "Remove the background without a green screen (AI)",
+       "For a person filmed in front of any ordinary background: the AI finds the person and removes everything else, with soft hair edges. Needs the AI person model (15 MB, downloaded once). "
+       "Less exact than a green screen on fast movement.", [_op("key", "background_removal", mode="ai")], "A video or photo of a person"),
     _t("on_dark_floor", "Green screen", "On a dark stage floor",
        "Cut-out on a dark colour with a soft shadow and a faint reflection under the feet, like a stage floor.",
        [_KEY, _op("bg", "background_replacement", color="#10102a", fit="cover", subject_anchor="bottom", contact_shadow=0.5, reflection=0.25, shadow=0.2)],

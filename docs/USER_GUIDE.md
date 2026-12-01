@@ -286,7 +286,7 @@ Open a photo (JPG, PNG, WebP or BMP) the same way you open a video: drop it on t
 Open **Ready-made** in the left bar for finished, tested sets of effects that you add with one click (**Add to project**). Nothing you already have is removed, and Undo takes them away again. After adding, every setting can still be changed. The same looks also appear at the top of the Effects, Backgrounds and Color panels.
 
 - **Start to finish**: *Club night* (green-screen key with fine hair strands, club backdrop, face restoration and retouch, cinematic grade, finishing look) and the same with a 2x AI upscale (slow without a strong graphics card; it also sets the output size to twice the video).
-- **Green screen**: clean cut-out; cut-out on a dark stage floor with shadow and reflection.
+- **Green screen**: *Remove green screen (keeps fine hair)* (the professional key with Hair detail 70%, as used in the dance test), *Remove the background without a green screen (AI)*, a cut-out on a dark stage floor with shadow and reflection, and *Club lights: three coloured boxes*.
 - **Face**: natural portrait; soft skin glow.
 - **Colour**: cinematic teal and orange, moody night, golden hour, clean and punchy.
 - **Quality**: clean and sharp; 2x AI upscale.
