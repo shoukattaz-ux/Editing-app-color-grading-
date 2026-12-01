@@ -274,11 +274,19 @@ function LayerCard({ op, bp, edit, onSelect, t }: { op: Op; bp: Blueprint; edit:
       </div>}
       <div className="followhead">
         <div className="master-head"><h4>Follow the head</h4><span className="muted small">{following ? "on" : "off"}</span></div>
-        <p className="muted small">For a wig, hat or glasses (a PNG with a transparent background, <b>Remove its green screen</b> off). Move the playhead to a frame where the main subject faces the camera, place the object on the head, then press the button: the object then stays on the head as it moves, comes closer and tilts. It follows the head in 2D only: it does not turn with the head, and it does not hide the person's own hair.</p>
+        <p className="muted small">For a wig, hat or glasses (a PNG with a transparent background, <b>Remove its green screen</b> off). Move the playhead to a frame where the main subject faces the camera, place the object on the head, then press the button: the object then stays on the head as it moves, comes closer and tilts. It follows the head in 2D only: it does not turn with the head. <b>Make it look natural</b> hides the person's own hair (found by its colour: it works best when the hair is clearly darker or different from the skin, and not for blond hair), adds a soft shadow on the forehead and softens the hairline.</p>
         <div className="btn-row">
           <Btn icon="eye" label="Fix to the head at the playhead" onClick={fixHere} title="Turn following on, using this moment as the place where the object sits on the head" />
           {following && <Btn label="Stop following" onClick={() => setP("follow_head", undefined)} />}
         </div>
+        {following && <div className="btn-row">
+          <Btn icon="bolt" label="Make it look natural" onClick={() => edit(b => [["hide_hair", 0.8], ["hide_hair_reach", 0.4], ["head_shadow", 0.5], ["hairline_blend", 0.5]].reduce((acc, [k, v]) => m.setParam(acc, op.id, k as string, v as any), b), `p:${op.id}:natural`)} title="Hide the person's own hair round the object, add a soft shadow on the forehead and soften the hairline" />
+        </div>}
+        {following && [["hide_hair", "Hide own hair", 0], ["hide_hair_reach", "…down the sides", 0.4], ["head_shadow", "Forehead shadow", 0], ["hairline_blend", "Soft hairline", 0]].map(([k, label, d]) => {
+          const v = typeof pr[k as string] === "number" ? (pr[k as string] as number) : (d as number);
+          return <label className="field" key={k as string}><span className="fl">{label as string} <em>{Math.round(v * 100)}%</em></span>
+            <input type="range" min={0} max={1} step={0.01} value={v} onChange={e => setP(k as string, +e.target.value)} aria-label={label as string} /></label>;
+        })}
         {following && <label className="field"><span className="fl">Smoothing <em>{Math.round(smooth * 100)}%</em></span>
           <input type="range" min={0} max={1} step={0.01} value={smooth} onChange={e => setP("follow_smooth", +e.target.value)} aria-label="Head following smoothing" /></label>}
         {following && hasKf && <div className="issue warning">This object has x / y / size / rotation keyframes. They are ignored while it follows the head.</div>}

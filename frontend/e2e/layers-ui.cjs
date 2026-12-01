@@ -81,6 +81,9 @@ const serveDist = () => { const types = { ".html": "text/html", ".js": "text/jav
     lay = (await ops()).find(o => o.type === "layer");
     check(lay.parameters.follow_head === true && lay.parameters.follow_at > 0.3, "'Fix to the head at the playhead' turns following on at the playhead time", JSON.stringify([lay.parameters.follow_head, lay.parameters.follow_at]));
     check(await page.locator(".followhead .issue.warning").count() === 1, "the card warns that the x keyframes are ignored while following");
+    await page.click(".followhead button:has-text(\"Make it look natural\")"); await page.waitForTimeout(3500);
+    lay = (await ops()).find(o => o.type === "layer");
+    check(lay.parameters.hide_hair > 0 && lay.parameters.head_shadow > 0 && lay.parameters.hairline_blend > 0, "'Make it look natural' sets hide hair, forehead shadow and soft hairline", JSON.stringify(lay.parameters));
     await page.click(".followhead >> text=Stop following"); await page.waitForTimeout(2500);
     lay = (await ops()).find(o => o.type === "layer");
     check(!lay.parameters.follow_head, "Stop following turns it off");

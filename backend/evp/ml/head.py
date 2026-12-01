@@ -172,6 +172,79 @@ def warp_rgba(sprite: np.ndarray, M: np.ndarray, W: int, H: int) -> np.ndarray:
     return np.clip(np.concatenate([rgb, al], axis=2) + 0.5, 0, 255).astype(np.uint8)
 
 
+# ------------------------------------------------------------------------------------------------------ making it look natural
+def _up(roll_deg: float) -> tuple[float, float]:
+    """the direction 'up the head' in the picture (y down) for a head tilted `roll_deg` clockwise"""
+    t = math.radians(roll_deg); return math.sin(t), -math.cos(t)
+
+
+def _head_pt(pose: Pose, u: float, v: float) -> tuple[float, float]:
+    """a point given in head units (u along the eye line to the right, v up from the eyes, both in eye distances) -> picture pixels"""
+    t = math.radians(pose.roll); ex, ey = math.cos(t), math.sin(t); ux, uy = _up(pose.roll)
+    return pose.cx + pose.ied * (u * ex + v * ux), pose.cy + pose.ied * (u * ey + v * uy)
+
+
+def _ellipse(W: int, H: int, pose: Pose, cu: float, cv_: float, au: float, av: float, soft: float = 0.12) -> np.ndarray:
+    """a soft 0..1 ellipse fixed to the head (centre and semi-axes in eye distances)"""
+    m = np.zeros((H, W), np.float32)
+    cx, cy = _head_pt(pose, cu, cv_)
+    cv2.ellipse(m, (int(round(cx)), int(round(cy))), (max(1, int(au * pose.ied)), max(1, int(av * pose.ied))), pose.roll, 0, 360, 1.0, -1, cv2.LINE_AA)
+    s = soft * pose.ied
+    return cv2.GaussianBlur(m, (0, 0), s) if s > 0.3 else m
+
+
+def hair_keep_mask(rgb: np.ndarray, pose: Pose, amount: float, reach: float) -> np.ndarray:
+    """1 = keep the subject's pixel, lower = hide it. In the zone of the head top and the sides of the face, what is not skin-coloured (and not
+    much darker than the skin) is hair, found by colour: the skin's own colour is measured on the cheeks and nose of this same frame."""
+    H, W = rgb.shape[:2]
+    ycc = cv2.cvtColor(rgb, cv2.COLOR_RGB2YCrCb).astype(np.float32)
+    patches = []
+    for u, v in ((-0.7, -0.6), (0.7, -0.6), (0.0, -0.5)):                                         # cheeks and nose bridge: skin without hair or eyes
+        cx, cy = _head_pt(pose, u, v); r = max(2, int(0.14 * pose.ied))
+        x0, y0 = int(round(cx)) - r, int(round(cy)) - r
+        if x0 < 0 or y0 < 0 or x0 + 2 * r > W or y0 + 2 * r > H: continue
+        patches.append(ycc[y0:y0 + 2 * r, x0:x0 + 2 * r].reshape(-1, 3))
+    if len(patches) < 2: return np.ones((H, W), np.float32)                                        # the skin cannot be measured (the face is at the picture's edge)
+    pts = np.concatenate(patches); mu = pts.mean(0); sd = np.maximum(pts.std(0), np.array([22.0, 5.0, 5.0], np.float32))
+    d = np.sqrt(((ycc[..., 1] - mu[1]) / sd[1]) ** 2 + ((ycc[..., 2] - mu[2]) / sd[2]) ** 2)
+    notskin = (d > 3.2) | (ycc[..., 0] < mu[0] - 2.2 * sd[0])
+    k = max(1, int(0.04 * pose.ied) | 1)
+    notskin = cv2.morphologyEx(notskin.astype(np.uint8), cv2.MORPH_OPEN, np.ones((k, k), np.uint8))            # specks of the skin are not hair
+    # the zone: the top of the head (above the brows) and a strip along each side of the face; `reach` lets the strips go down to the shoulders
+    zone = _ellipse(W, H, pose, 0.0, 1.9, 2.1, 2.1, 0.15)
+    for sgn in (-1, 1):
+        low = -1.0 - 3.0 * reach
+        zone = np.maximum(zone, _ellipse(W, H, pose, sgn * 1.55, (0.8 + low) / 2, 0.8, (0.8 - low) / 2, 0.15))
+    brow = np.zeros((H, W), np.float32)                                                                   # never cut into the eyes and brows: only above them in the middle
+    cv2.fillPoly(brow, [np.array([_head_pt(pose, u, v) for u, v in ((-1.05, 0.55), (1.05, 0.55), (1.05, -3.5), (-1.05, -3.5))], np.int32)], 1.0)
+    keep_face = cv2.GaussianBlur(brow, (0, 0), 0.08 * pose.ied)
+    hide = notskin.astype(np.float32) * zone * (1 - np.clip(keep_face * (1 - _ellipse(W, H, pose, 0.0, 1.9, 1.0, 1.6, 0.1)), 0, 1))
+    hide = cv2.dilate(hide, np.ones((k, k), np.uint8))
+    hide = cv2.GaussianBlur(hide, (0, 0), max(0.5, 0.05 * pose.ied))
+    return 1.0 - np.clip(hide * amount, 0, 1)
+
+
+def head_shadow_and_blend(sprite: np.ndarray, pose: Pose, shadow: float, blend: float) -> np.ndarray:
+    """the placed object (straight rgba, the frame's size) with a soft shadow on the forehead and a softened lower edge over the face"""
+    H, W = sprite.shape[:2]
+    a = sprite[..., 3].astype(np.float32) / 255.0
+    face = _ellipse(W, H, pose, 0.0, -0.3, 1.05, 1.7, 0.12)                                              # the face only: nothing is drawn on the background
+    if blend > 0:
+        soft = cv2.GaussianBlur(a, (0, 0), max(0.6, blend * 0.16 * pose.ied))
+        a = a * (1 - face) + soft * face
+    out = sprite.copy()
+    if shadow > 0:
+        dx, dy = -_up(pose.roll)[0] * 0.16 * pose.ied, -_up(pose.roll)[1] * 0.16 * pose.ied                 # falls down the face
+        sh = cv2.warpAffine(a, np.float32([[1, 0, dx], [0, 1, dy]]), (W, H))
+        sh = cv2.GaussianBlur(sh, (0, 0), 0.14 * pose.ied) * face * 0.7 * shadow
+        ao = a + sh * (1 - a)
+        rgb = out[..., :3].astype(np.float32) * (a / np.maximum(ao, 1e-4))[..., None]                 # the shadow is black: it darkens only where the object is not
+        out = np.concatenate([np.clip(rgb + 0.5, 0, 255).astype(np.uint8), (np.clip(ao, 0, 1) * 255 + 0.5).astype(np.uint8)[..., None]], axis=2)
+    else:
+        out[..., 3] = (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
+    return out
+
+
 # ------------------------------------------------------------------------------------------------------ the baked object
 @dataclass
 class HeadRef:
@@ -179,6 +252,7 @@ class HeadRef:
     start_frame: int
     frames: int
     faces_found: int = 0       # frames where a face was found (the others were filled in from their neighbours)
+    hide_path: str | None = None   # gray, 255 = keep the subject's pixel, less = hide it (the person's own hair under a wig)
 
 
 def _sprite_size(iw: int, ih: int, W: int, H: int) -> tuple[int, int]:
@@ -186,15 +260,17 @@ def _sprite_size(iw: int, ih: int, W: int, H: int) -> tuple[int, int]:
     return max(2, int(iw * fit / 2) * 2), max(2, int(ih * fit / 2) * 2)
 
 
-def bake_key(ly, ref_pose: Pose, poses_digest: str, asset: str, place: dict, W: int, H: int, fps: float, start: int, count: int, edl) -> str:
+def bake_key(ly, ref_pose: Pose, poses_digest: str, asset: str, place: dict, W: int, H: int, fps: float, start: int, count: int, edl, source: str = "") -> str:
     st = os.stat(asset)
+    ss = os.stat(source) if source else None
     p = {k: v for k, v in sorted(ly.params.items())}
-    d = [os.path.abspath(asset), st.st_size, st.st_mtime_ns, p, ref_pose.to_list(), poses_digest, sorted(place.items()), W, H, round(fps, 4), start, count, ly.start_frame, edl, "bk1"]
+    d = [os.path.abspath(asset), st.st_size, st.st_mtime_ns, p, ref_pose.to_list(), poses_digest, sorted(place.items()), W, H, round(fps, 4), start, count, ly.start_frame, edl, source and [os.path.abspath(source), ss.st_size, ss.st_mtime_ns], "bk2"]
     return hashlib.sha1(json.dumps(d, default=str).encode()).hexdigest()[:20]
 
 
 def bake_layer(ly, asset_path: str, asset_type: str, place: dict, W: int, H: int, fps: float, frames: range, poses: dict[int, Pose | None], ref_pose: Pose,
-               out: Path, cs, progress: Callable[[int, int], None] | None = None, cancel: threading.Event | None = None) -> None:
+               out: Path, cs, progress: Callable[[int, int], None] | None = None, cancel: threading.Event | None = None,
+               source: str | None = None, edl=None, hide_out: Path | None = None) -> None:
     """write the object, moved with the head, for each timeline frame of `frames` (all at or after the object's own start)"""
     import subprocess
     from .. import proc as _proc
@@ -219,6 +295,10 @@ def bake_layer(ly, asset_path: str, asset_type: str, place: dict, W: int, H: int
     dec = _proc.Popen([ffmpeg_bin(), "-v", "error", "-nostdin", *src, "-vf", vf, "-frames:v", str(len(frames)), "-f", "rawvideo", "-pix_fmt", "rgba", "-"],
                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     wr = Writer(out, W, H, fps, "rgba", "bgra")
+    amount, reach = float(p.get("hide_hair", 0.0)), float(p.get("hide_hair_reach", 0.4))
+    hw = Writer(hide_out, W, H, fps, "gray", "gray") if (hide_out is not None and amount > 0 and source) else None
+    src_frames = decode(source, W, H, fps, frames.start, len(frames), edl) if hw is not None else None
+    shadow, blend = float(p.get("head_shadow", 0.0)), float(p.get("hairline_blend", 0.0))
     nbytes = sw * sh * 4
     try:
         for i, f in enumerate(frames):
@@ -234,12 +314,24 @@ def bake_layer(ly, asset_path: str, asset_type: str, place: dict, W: int, H: int
             cur = poses.get(f)
             cur = to_out(cur) if cur is not None else ref                                           # no face at all: the object stays where it was fixed
             M = follow_matrix((sw, sh), k, float(p["rotation"]), (cx0, cy0), ref, cur)
-            wr.write(warp_rgba(sprite, M, W, H)[..., [0, 1, 2, 3]])
+            placed = warp_rgba(sprite, M, W, H)
+            if shadow > 0 or blend > 0: placed = head_shadow_and_blend(placed, cur, shadow, blend)
+            wr.write(placed)
+            if hw is not None:
+                rgb = next(src_frames)
+                raw = poses.get(f)
+                if raw is None: keep = np.ones((H, W), np.float32)
+                else:
+                    keep = hair_keep_mask(rgb, raw, amount, reach)                                      # in the source picture ...
+                    if (sc, ox, oy) != (1.0, 0.0, 0.0): keep = cv2.warpAffine(keep, np.float32([[sc, 0, ox], [0, sc, oy]]), (W, H), borderMode=cv2.BORDER_CONSTANT, borderValue=1.0)   # ... then where the subject is placed
+                hw.write((keep * 255 + 0.5).astype(np.uint8))
             if progress: progress(i + 1, len(frames))
         dec.stdout.close(); dec.wait()
         wr.close()
+        if hw is not None: hw.close()
     except BaseException:
         try: dec.kill()
         except Exception: pass
         wr.abort()
+        if hw is not None: hw.abort()
         raise

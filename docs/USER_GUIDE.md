@@ -377,6 +377,8 @@ A second object can **stay on the main subject's head** as the person moves.
 
 What it does, honestly:
 - It follows the head in **2D**: position, size (coming closer / going away) and tilt of the head. It does **not** turn with the head when the person looks left or right, or nods. Use it for mostly front-facing footage.
-- It does **not** hide the person's own hair, and it adds no shadow on the forehead, so a wig will look pasted on if the real hair sticks out. Pick an object that is bigger than the hair, or one that sits on top of it (hat, headband, glasses).
+- Press **Make it look natural** for a wig: it hides the person's own hair round the object, adds a soft shadow on the forehead and softens the hairline. Each part has its own slider (*Hide own hair*, *…down the sides*, *Forehead shadow*, *Soft hairline*).
+- The hair is found **by colour**, not by an AI model: what is not skin-coloured, in the zone of the head top and the sides of the face, is treated as hair and cut away so the background shows. It works best when the hair is clearly darker than the skin. Blond or light hair, or a strong coloured light on the face, can fool it. Hair hanging below *…down the sides* stays, so choose a wig that is at least as long as the real hair, or raise that slider.
+- The shadow and the soft hairline only touch the face, nothing on the background.
 - The object's x / y / size / rotation keyframes are ignored while it follows the head (opacity keyframes still work). If several faces are visible, the largest one is followed. If no face is found where you fixed the object, it stays where it is.
 - The head is tracked once and kept in the project's cache, so the preview and the export agree.

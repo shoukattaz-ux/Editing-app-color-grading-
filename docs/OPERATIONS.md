@@ -145,6 +145,10 @@ Timeline track: **layers**
 | `follow_head` | boolean | `False` |  | FOLLOW THE HEAD: the object (a wig, a hat, glasses) stays fixed to the main subject's head and moves, sizes and tilts with it. Place the object on the head at the moment 'follow_at', and it keeps that place for the rest of the clip. It follows the head in the picture (position, size, tilt), not turning or nodding. |
 | `follow_at` | number | `-1.0` | -1.0 … 36000.0 s | [follow_head] the moment (timeline seconds) where x, y, scale and rotation are exact: where you placed the object on the head. -1 = the start of the object. |
 | `follow_smooth` | number | `0.5` | 0.0 … 1.0 | [follow_head] smoothing of the tracked head movement: more = steadier, less = follows every small movement. |
+| `hide_hair` | number | `0.0` | 0.0 … 1.0 | [follow_head] HIDE THE PERSON'S OWN HAIR round the object (a wig): hair-coloured parts of the head and its sides are cut away so the background shows instead. Found by colour (what is not skin-coloured), so it works best with hair that differs from the skin; it does not work well with blond or light hair. 0 = off. |
+| `hide_hair_reach` | number | `0.4` | 0.0 … 1.0 | [hide_hair] how far down the sides of the face the hair is hidden: 0 = only the top of the head, 1 = down to the shoulders. |
+| `head_shadow` | number | `0.0` | 0.0 … 1.0 | [follow_head] the object casts a soft shadow on the forehead and face of the person (only on the face), so it sits on the head instead of floating. |
+| `hairline_blend` | number | `0.0` | 0.0 … 1.0 | [follow_head] softens the object's lower edge over the forehead, so a wig's hairline fades into the skin instead of ending in a hard line. |
 | `ambient_match` | number | `0.0` | 0.0 … 1.0 | The scene's colour falls on the object (its light colour is picked up from the background behind it), so it belongs to the scene. |
 | `light_wrap` | number | `0.0` | 0.0 … 1.0 | The scene's light wraps around the object's edges, which removes the 'cut-out' look. |
 
