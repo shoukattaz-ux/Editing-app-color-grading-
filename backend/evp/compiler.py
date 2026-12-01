@@ -796,6 +796,7 @@ def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | N
             behind, front = [], []                                       # second objects: each is keyed, placed, then laid behind or in front of the main subject
             for ly in (plan.layers_for.get(r.id, []) if r else []):
                 ls = layer_stream(ly)
+                for gop in plan.grade_for_layer.get(ly.id, []): ls = grade_part(ls, gop)       # the object's own Color Gradings
                 en = enable(ly)
                 (behind if ly.params["order"] == "behind" else front).append((ls, en))
             for ls, en in behind:
@@ -1017,7 +1018,7 @@ def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | N
         out = g.add([bg, person, gray3(m3)], "maskedmerge")               # the person (mask) over the blurred background
         return g.add([out], cs.rgb_to_yuv())
 
-    in_composite = {o.id for ops in plan.grade_for.values() for o in ops}
+    in_composite = {o.id for ops in plan.grade_for.values() for o in ops} | set(plan.layer_graded)
     audio_filters: list[str] = []
     for op in plan.steps:
         t, p = op.type, op.params

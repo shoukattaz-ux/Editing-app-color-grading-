@@ -1018,6 +1018,16 @@
                       ],
                       "default": "both"
                     },
+                    "layer_id": {
+                      "description": "Grade ONLY this second object: the id of a Second Object (layer). Empty = use 'apply_to'. The object's own cut-out is untouched.",
+                      "type": "string",
+                      "default": ""
+                    },
+                    "same_as": {
+                      "description": "Use the settings of another Color Grading (its id) as this grade's own, so one grade can drive several parts of the picture (for example the main subject and a second object). Only 'amount', 'apply_to', 'layer_id' and this field stay this effect's own. Empty = its own settings.",
+                      "type": "string",
+                      "default": ""
+                    },
                     "enhance_style": {
                       "description": "[auto_enhance] natural = gentle, keeps the mood; crisp = clean, cool and sharp (a clear-day look); vivid = more colour and punch.",
                       "type": "string",

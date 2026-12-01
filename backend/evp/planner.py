@@ -31,6 +31,8 @@ class Plan:
     floor: dict = field(default_factory=dict)                     # replacement id -> {"y": floor line (fraction of the frame height), "cut": subject touches the frame bottom} (filled by the engine)
     masks: dict[str, list] = field(default_factory=dict)          # keyer id -> the garbage / keep masks that correct its matte
     layers_for: dict[str, list] = field(default_factory=dict)     # replacement id -> the second objects (layers) placed in its scene
+    grade_for_layer: dict[str, list] = field(default_factory=dict)  # layer id -> the Color Gradings aimed at that second object
+    layer_graded: set = field(default_factory=set)                # Color Gradings aimed at a second object (applied inside the layer, not on the whole picture)
 
     def restore_ops(self) -> list[Operation]:
         return [o for o in self.steps if o.type == "face_restoration"]
@@ -104,6 +106,22 @@ def build_plan(bp: Blueprint, video: VideoInfo, rep: Report) -> Plan | None:
             continue
         for k in pool: plan.masks.setdefault(k.id, []).append(mk)
 
+    # --- grades that use another grade's settings (so one grade can drive the main subject and a second object)
+    done: set[str] = set()
+
+    def resolve_same_as(cg: Operation, trail: tuple = ()) -> bool:
+        if cg.id in done or not cg.params.get("same_as"): return True
+        ref = byid.get(cg.params["same_as"])
+        if ref is None or ref.type != "color_grading" or ref.id == cg.id or ref.id in trail or len(trail) > 6:
+            rep.err("INVALID_SAME_AS", f"'{cg.id}': 'same_as' must be the id of another enabled Color Grading (and not form a loop)", cg.id)
+            return False
+        if not resolve_same_as(ref, trail + (cg.id,)): return False
+        own = {k: cg.params[k] for k in ("amount", "apply_to", "layer_id", "same_as")}
+        cg.params = {**ref.params, **own}
+        done.add(cg.id)
+        return True
+    for cg in (o for o in ops if o.type == "color_grading" and o.params.get("same_as")): resolve_same_as(cg)
+
     # --- cinema bars on a tall video would hide most of the picture: they are skipped there, and said so
     from .cinema import letterbox_skipped
     for cg in (o for o in ops if o.type == "color_grading" and o.params.get("letterbox", "none") != "none"):
@@ -111,7 +129,17 @@ def build_plan(bp: Blueprint, video: VideoInfo, rep: Report) -> Plan | None:
             rep.warn("LETTERBOX_SKIPPED", f"'{cg.id}': {cg.params['letterbox']}:1 cinema bars would hide most of this tall / square picture, so they are not drawn. Use them on landscape (16:9) video.", cg.id)
 
     # --- Color Gradings for the SUBJECT only / the BACKGROUND only: applied inside the composite of the background they overlap
-    for cg in (o for o in ops if o.type == "color_grading" and o.params.get("apply_to", "both") in ("subject", "background")):
+    all_ids = {o.id: o for o in bp.operations}
+    for cg in (o for o in ops if o.type == "color_grading" and o.params.get("layer_id")):          # grades for ONE second object
+        ly = all_ids.get(cg.params["layer_id"])
+        if ly is None or ly.type != "layer":
+            rep.err("UNKNOWN_LAYER", f"'{cg.id}': layer_id '{cg.params['layer_id']}' is not a Second Object of this project", cg.id)
+        elif ly.enabled:
+            plan.grade_for_layer.setdefault(ly.id, []).append(cg)
+            plan.layer_graded.add(cg.id)
+        else:
+            plan.layer_graded.add(cg.id)                      # the object is switched off: its grade has nothing to act on
+    for cg in (o for o in ops if o.type == "color_grading" and not o.params.get("layer_id") and o.params.get("apply_to", "both") in ("subject", "background")):
         reps = [r for r in ops if r.type == "background_replacement" and _overlap(r, cg)]
         if not reps:
             rep.warn("GRADE_NEEDS_BACKGROUND", f"'{cg.id}': 'apply to {cg.params['apply_to']} only' needs a background replacement (a removed background) to tell the subject from the background; it is applied to the whole picture", cg.id)

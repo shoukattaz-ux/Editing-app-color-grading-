@@ -113,3 +113,76 @@ def test_a_layer_without_a_background_says_so(prep, media, objects):
 def test_the_asset_must_be_a_picture_or_video(prep, media, objects, tmp_path):
     p = prep(bp(ops=[KEY, BG, layer(asset="lut")], assets=[{"id": "lut", "type": "lut", "path": media["lut"]}]))
     assert any(e.code == "ASSET_TYPE_MISMATCH" for e in p.report.errors)
+
+
+# ----------------------------------------------------------------------------------------------- grading a second object on its own
+def grade(id, **p): return {"id": id, "type": "color_grading", "start": 0, "parameters": p}
+
+
+def red_px(a, x=-0.3): return a[90, int(160 + x * 320)]
+
+
+def test_a_grade_aimed_at_the_object_changes_only_the_object(prep, media, objects):
+    ly = layer(scale=0.5, anchor="center", x=-0.3)
+    plain, _ = frame(prep, media, objects, [KEY, BG, ly])
+    graded, p = frame(prep, media, objects, [KEY, BG, ly, grade("g", layer_id="o", saturation=0.0, exposure=0.6)])
+    r0, r1 = red_px(plain), red_px(graded)
+    assert abs(r1[0] - r1[1]) < 25 and abs(r0[0] - r0[1]) > 100                           # the red square turned (nearly) grey: its saturation was taken out
+    assert np.abs(plain[:, 200:] - graded[:, 200:]).max() < 2                               # the main subject and the background are untouched (right half of the frame)
+    assert np.abs(plain[:30] - graded[:30]).max() < 2
+    assert p.plan.grade_for_layer.get("o")
+
+
+def test_a_grade_for_the_main_subject_does_not_touch_the_object(prep, media, objects):
+    ly = layer(scale=0.5, anchor="center", x=-0.3)
+    plain, _ = frame(prep, media, objects, [KEY, BG, ly])
+    graded, _ = frame(prep, media, objects, [KEY, BG, ly, grade("g", apply_to="subject", saturation=0.0)])
+    assert np.abs(red_px(plain) - red_px(graded)).max() < 3                                  # the object keeps its colour
+    assert np.abs(plain[90, 200] - graded[90, 200]).max() > 20                                # the main subject (the disc) lost its colour
+
+
+def test_the_object_and_the_background_can_have_different_grades(prep, media, objects):
+    ly = layer(scale=0.5, anchor="center", x=-0.3)
+    a, _ = frame(prep, media, objects, [KEY, BG, ly, grade("go", layer_id="o", exposure=0.5), grade("gb", apply_to="background", exposure=-0.5)])
+    plain, _ = frame(prep, media, objects, [KEY, BG, ly])
+    assert red_px(a)[0] >= red_px(plain)[0] and a[10, 10].sum() < plain[10, 10].sum() - 20      # the object brighter (or capped), the background darker
+
+
+def test_same_as_gives_one_grade_to_several_parts(prep, media, objects):
+    ly = layer(scale=0.5, anchor="center", x=-0.3)
+    ops = [KEY, BG, ly, grade("main", apply_to="subject", saturation=0.0, contrast=1.2), grade("copy", layer_id="o", same_as="main")]
+    a, p = frame(prep, media, objects, ops)
+    b = [o for o in p.plan.steps if o.id == "copy"][0]
+    assert b.params["saturation"] == 0.0 and b.params["contrast"] == 1.2 and b.params["layer_id"] == "o"   # the linked grade has A's settings and keeps its own target
+    assert abs(red_px(a)[0] - red_px(a)[1]) < 25                                              # and the object is desaturated like the subject
+    # changing the main grade changes the object's grade too (it is linked, not a copy)
+    ops2 = [KEY, BG, ly, grade("main", apply_to="subject", saturation=1.0), grade("copy", layer_id="o", same_as="main")]
+    c, _ = frame(prep, media, objects, ops2)
+    assert abs(red_px(c)[0] - red_px(c)[1]) > 100
+
+
+def test_a_linked_grade_keeps_its_own_amount(prep, media, objects):
+    ops = [KEY, BG, layer(scale=0.5, anchor="center", x=-0.3), grade("main", apply_to="subject", saturation=0.0), grade("copy", layer_id="o", same_as="main", amount=0.5)]
+    a, p = frame(prep, media, objects, ops)
+    assert [o for o in p.plan.steps if o.id == "copy"][0].params["amount"] == 0.5
+
+
+@pytest.mark.parametrize("bad", ["nothing", "self", "layer"])
+def test_wrong_links_and_targets_are_refused(prep, media, objects, bad):
+    ly = layer(scale=0.5)
+    cg = {"nothing": grade("c", same_as="nope"), "self": grade("c", same_as="c"), "layer": grade("c", layer_id="r")}[bad]       # 'r' is the background, not a Second Object
+    p = prep(bp(ops=[KEY, BG, ly, cg], assets=[{"id": "obj", "type": "image", "path": objects["png"]}]))
+    assert p.report.errors and p.plan is None
+
+
+def test_two_grades_pointing_at_each_other_are_refused(prep, media, objects):
+    ops = [KEY, BG, layer(scale=0.5), grade("a", same_as="b"), grade("b", same_as="a")]
+    p = prep(bp(ops=ops, assets=[{"id": "obj", "type": "image", "path": objects["png"]}]))
+    assert any(e.code == "INVALID_SAME_AS" for e in p.report.errors)
+
+
+def test_a_grade_for_a_switched_off_object_does_nothing(prep, media, objects):
+    ly = layer(scale=0.5, anchor="center", x=-0.3); ly["enabled"] = False
+    a, p = frame(prep, media, objects, [KEY, BG, ly, grade("g", layer_id="o", exposure=-1.0)])
+    plain, _ = frame(prep, media, objects, [KEY, BG])
+    assert np.abs(a - plain).max() < 2                                                         # no object, and its grade did not darken the picture
