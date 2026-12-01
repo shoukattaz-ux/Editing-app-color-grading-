@@ -52,3 +52,23 @@ describe("second objects and the grades aimed at them", () => {
     expect(m.gradeName({ id: "a", type: "color_grading", start: 0, parameters: {} })).toBe("Color Grading (whole picture)");
   });
 });
+
+import { layerBox, pivot } from "./layerbox";
+describe("where a second object sits on the picture", () => {
+  it("a wide picture at scale 0.5 in a wide frame is centred, anchored on the bottom", () => {
+    const b = layerBox({ x: 0, y: 0, scale: 0.5, anchor: "bottom" }, 16 / 9, 16 / 9);
+    expect(b.x0).toBeCloseTo(0.25); expect(b.x1).toBeCloseTo(0.75); expect(b.y1).toBeCloseTo(1); expect(b.y0).toBeCloseTo(0.5);
+  });
+  it("x and y move it; 'center' centres it", () => {
+    const b = layerBox({ x: 0.1, y: -0.2, scale: 0.4, anchor: "center" }, 1, 1);
+    expect((b.x0 + b.x1) / 2).toBeCloseTo(0.6); expect((b.y0 + b.y1) / 2).toBeCloseTo(0.3);
+  });
+  it("a tall object in a wide frame is limited by the height", () => {
+    const b = layerBox({ x: 0, y: 0, scale: 1, anchor: "center" }, 0.5, 16 / 9);
+    expect(b.y1 - b.y0).toBeCloseTo(1); expect(b.x1 - b.x0).toBeCloseTo(0.5 / (16 / 9));
+  });
+  it("the pivot of a resize is the feet (bottom) or the centre", () => {
+    const b = layerBox({ x: 0, y: 0, scale: 0.5, anchor: "bottom" }, 1, 1);
+    expect(pivot(b, "bottom")).toEqual([0.5, 1]); expect(pivot(b, "center")[1]).toBeCloseTo(0.75);
+  });
+});

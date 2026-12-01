@@ -348,3 +348,17 @@ Press **Test speed** to time the AI on your own computer. It runs the upscale ne
 - whether the graphics card could be used at all, or the processor had to run it (for example when the card runs out of memory).
 
 The numbers are stored with the device they were measured on. While you use that same device, every time estimate and "this will take about N minutes" warning in the editor uses them. If you pick another device in the list, the old numbers are kept but not used until you test again.
+
+## Second objects (a dinosaur, a prop, another person)
+
+Besides the main subject you can put a **second object** in the same scene. It is a video or a picture shot on a **green screen**: the app removes its green itself, so you do not prepare a transparent file.
+
+**Add it:** Import → *Second object (green screen video or picture)…*, or right-click a file in the Media bin → *Use as a second object*, or drag it onto the **Objects** track. The scene needs a background (Backgrounds), because the object is placed inside it.
+
+**Place it:** drag the object on the picture to move it, drag a corner to resize it (its feet stay on the floor). In Properties you can also set position, size, rotation, flip, opacity, and **Order**: *behind* puts it between the background and the main subject, *front* puts it in front. A video loops; a picture stays still. It appears at its clip's start on the Objects track. If the picture has no screen, switch **Remove the screen colour** off.
+
+**Grade it:** an object can have its **own colour grade**. Right-click the object's clip → *Add a colour grade to this object*. The grade appears **under the object's clip**: press the little arrow on the clip (or right-click → *Expand effects*) to show or hide the effects aimed at it. A collapsed clip shows how many it has (+2).
+
+**Match the main subject:** right-click the object's clip → *Same grade as: …(main subject)*. This makes a grade for the object that **follows** the main grade: change one and both change. *Copy the grade of: …* makes a separate grade that only starts with the same settings. A linked grade keeps its own **Amount**, so the object can be a little weaker. From the main grade's own clip you can also choose *Also apply to: [object]* or *Also apply to: the background*. *Make independent* turns a linked grade into a normal one with the same settings.
+
+**Delete:** *Delete object and its effects* removes the object and the grades aimed at it.

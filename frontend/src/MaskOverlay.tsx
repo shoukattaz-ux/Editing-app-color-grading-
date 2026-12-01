@@ -162,3 +162,37 @@ export function BoxesOverlay({ rect, boxes, selected, onChange, onSelect }: {
       {handles.map(([k, x, y, c]) => <rect key={k} x={x * W - 5} y={y * H - 5} width={10} height={10} fill="#fff" stroke={sb.color} strokeWidth={2} style={{ cursor: c, pointerEvents: "all" }} onPointerDown={e => begin(e, selected, k)} aria-label={`Resize box ${selected + 1}`} />)}
     </svg>);
 }
+
+
+/** a second object on the picture: drag it to move it, drag a corner to resize it (the bottom centre / centre stays put) */
+export function LayerOverlay({ rect, box, pivotAt, label, onMove, onScale }: {
+  rect: { left: number; top: number; width: number; height: number };
+  box: { x0: number; y0: number; x1: number; y1: number }; pivotAt: [number, number]; label: string;
+  onMove: (dx: number, dy: number) => void; onScale: (factor: number) => void;
+}) {
+  const svg = useRef<SVGSVGElement>(null);
+  const drag = useRef<{ kind: string; x0: number; y0: number; d0: number } | null>(null);
+  if (!rect.width) return null;
+  const toN = (e: React.PointerEvent) => { const b = svg.current!.getBoundingClientRect(); return { x: (e.clientX - b.left) / b.width, y: (e.clientY - b.top) / b.height }; };
+  const begin = (e: React.PointerEvent, kind: string, cx?: number, cy?: number) => {
+    e.stopPropagation(); (e.currentTarget as Element).setPointerCapture(e.pointerId); const n = toN(e);
+    drag.current = { kind, x0: n.x, y0: n.y, d0: cx === undefined ? 1 : Math.max(1e-3, Math.hypot(cx - pivotAt[0], (cy ?? 0) - pivotAt[1])) };
+  };
+  const move = (e: React.PointerEvent) => {
+    const d = drag.current; if (!d) return; const n = toN(e);
+    if (d.kind === "move") { onMove(n.x - d.x0, n.y - d.y0); d.x0 = n.x; d.y0 = n.y; }
+    else onScale(Math.max(0.05, Math.hypot(n.x - pivotAt[0], n.y - pivotAt[1]) / d.d0));
+    if (d.kind !== "move") d.d0 = Math.max(1e-3, Math.hypot(n.x - pivotAt[0], n.y - pivotAt[1]));      // each step is relative to the last one: no jumps
+  };
+  const end = () => { drag.current = null; };
+  const W = rect.width, H = rect.height, c = "#f5a623";
+  const corners: [string, number, number][] = [["nw", box.x0, box.y0], ["ne", box.x1, box.y0], ["se", box.x1, box.y1], ["sw", box.x0, box.y1]];
+  return (
+    <svg ref={svg} className="mask-overlay zone-overlay layer-overlay" width={W} height={H} style={{ left: rect.left, top: rect.top }} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
+      <rect x={box.x0 * W} y={box.y0 * H} width={(box.x1 - box.x0) * W} height={(box.y1 - box.y0) * H} fill={c} fillOpacity={0.08} stroke={c} strokeWidth={2} strokeDasharray="7 4"
+        style={{ cursor: "move", pointerEvents: "all" }} onPointerDown={e => begin(e, "move")} aria-label="Second object: drag to move" />
+      <text x={box.x0 * W + 6} y={box.y0 * H + 16} fill="#fff" fontSize={12} style={{ pointerEvents: "none" }}>{label}</text>
+      {corners.map(([k, x, y]) => <rect key={k} x={x * W - 5} y={y * H - 5} width={10} height={10} fill="#fff" stroke={c} strokeWidth={2}
+        style={{ cursor: k === "nw" || k === "se" ? "nwse-resize" : "nesw-resize", pointerEvents: "all" }} onPointerDown={e => begin(e, "scale", x, y)} aria-label={`Resize the object (${k})`} />)}
+    </svg>);
+}

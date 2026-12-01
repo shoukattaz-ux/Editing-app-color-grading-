@@ -186,3 +186,20 @@ def test_a_grade_for_a_switched_off_object_does_nothing(prep, media, objects):
     a, p = frame(prep, media, objects, [KEY, BG, ly, grade("g", layer_id="o", exposure=-1.0)])
     plain, _ = frame(prep, media, objects, [KEY, BG])
     assert np.abs(a - plain).max() < 2                                                         # no object, and its grade did not darken the picture
+
+
+def test_a_whole_export_shows_the_object_from_its_own_start_and_loops_a_video(prep, media, objects, tmp_path):
+    from evp.compiler import RenderOptions
+    from evp.engine import Job
+    ly = layer(scale=0.5, anchor="center", x=-0.3); ly["start"] = 1.0
+    p = prep(bp(ops=[KEY, BG, ly], assets=[{"id": "obj", "type": "video", "path": objects["mp4"]}]))      # the object video is 1 s long: it must loop to fill the 2 s it is on screen
+    assert p.plan
+    out = str(tmp_path / "o.mp4")
+    j = Job(p.plan, media["video"], out, RenderOptions(encoder="cpu"), str(tmp_path / "w")); j.run()
+    assert j.state == "done", j.error
+
+    def at(t):
+        raw = subprocess.run([ffmpeg_bin(), "-v", "error", "-ss", str(t), "-i", out, "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"], capture_output=True, check=True).stdout
+        return np.asarray(Image.open(io.BytesIO(raw)).convert("RGB"), dtype=float)
+    assert find_red(at(0.5)) is None                                      # before the object's start: not there
+    assert find_red(at(1.3)) is not None and find_red(at(2.4)) is not None    # shown, and still shown after the 1 s video would have ended (it loops)

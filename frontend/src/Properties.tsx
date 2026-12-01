@@ -249,6 +249,27 @@ function LightPattern({ op, edit }: { op: Op; edit: Edit }) {
     </section>);
 }
 
+/** A second object: what it is, and one-click grades for it */
+function LayerCard({ op, bp, edit, onSelect }: { op: Op; bp: Blueprint; edit: Edit; onSelect: (id: string) => void }) {
+  const grades = bp.operations.filter(o => o.type === "color_grading" && !m.isLayerChild(bp, o));
+  const mine = m.layerGrades(bp, op.id);
+  const add = (from?: { id: string; mode: "link" | "copy" }) => { const r = m.addLayerGrade(bp, op.id, from); if (r.id) { edit(() => r.bp); onSelect(r.id); } };
+  const hasBg = bp.operations.some(o => o.type === "background_replacement" && o.enabled !== false);
+  return (
+    <section className="layercard">
+      <div className="master-head"><h4>Second object</h4><span className="muted small">{mine.length ? `${mine.length} grade${mine.length > 1 ? "s" : ""}` : "no grade yet"}</span></div>
+      <p className="muted small">A video or picture shot on a green screen. The app removes its green and places it in the scene. <b>Drag it on the picture</b> to move it; drag a corner to resize it. Use <b>Order</b> to put it behind or in front of the main subject.</p>
+      {!hasBg && <div className="issue warning">This object needs a background: add one in Backgrounds, and the object appears inside it.</div>}
+      <div className="btn-row">
+        <Btn icon="color" label="Add a colour grade for this object" onClick={() => add()} title="A colour grade that changes only this object" />
+      </div>
+      {grades.length > 0 && <div className="btn-row" role="group" aria-label="Use another grade">
+        {grades.slice(0, 4).map(g => <Btn key={g.id} icon="link" label={`Same as: ${m.gradeName(g)}`} onClick={() => add({ id: g.id, mode: "link" })} title="A grade for this object that follows that grade: change one and both change" />)}
+      </div>}
+      <p className="muted small">Right-click the object's clip in the timeline to expand its effects, copy another grade's settings, or make a grade independent.</p>
+    </section>);
+}
+
 /** MASTER LIGHT: one slider for all the lights of the given effects (studio looks and face relighting) */
 export function MasterLight({ ops, edit, title }: { ops: Op[]; edit: Edit; title?: string }) {
   const lit = ops.filter(o => o.type === "studio_look" || o.type === "face_relighting");
@@ -606,6 +627,7 @@ export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, 
       {op.type === "color_grading" && <AutoEnhance op={op} edit={edit} note={enhanceNotes?.[op.id]} />}
       {op.type === "color_grading" && <Cinematic op={op} edit={edit} video={video} />}
       {op.type === "face_restoration" && <FaceRestoration op={op} edit={edit} api={api} />}
+      {op.type === "layer" && <LayerCard op={op} bp={bp} edit={edit} onSelect={onSelect} />}
       {op.type === "matte_mask" && <MaskTools op={op} edit={edit} />}
       {op.type === "background_replacement" && <FloorFx op={op} edit={edit} note={floorNotes?.[op.id]} />}
       {(op.type === "studio_look" || op.type === "face_relighting") && <MasterLight ops={[op]} edit={edit} />}

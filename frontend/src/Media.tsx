@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import type { MediaBin, MediaItem } from "./api";
 import type { Ctx } from "./Sidebar";
 import { Btn, Icon, openContextMenu } from "./ui";
-import { applyLut, importAssetFile, importAssetPath, importBackground, importVideoFile, useBackgroundItem } from "./imports";
+import { applyLut, importAssetFile, importAssetPath, importBackground, importVideoFile, useBackgroundItem, useObjectItem } from "./imports";
 
 export const MEDIA_MIME = "application/x-evp-media";
 export interface MediaDrag { src: "asset" | "source"; kind: "image" | "video" | "lut"; path: string; name: string }
@@ -73,6 +73,7 @@ export function MediaBinPanel({ ctx }: { ctx: Ctx }) {
             { label: "Remove from media", icon: "trash", danger: true, disabled: !!it.current, hint: it.current ? "This is the video you are editing now" : "Only the entry is removed; the file stays on your disk", onClick: () => forget(it) },
           ] : [
             { label: it.kind === "lut" ? "Apply at the playhead" : "Use as background at the playhead", icon: it.kind === "lut" ? "color" : "plus", disabled: missing, onClick: () => use(it) },
+            ...(it.kind === "lut" ? [] : [{ label: "Use as a second object (green screen)", icon: "layers", disabled: missing, hint: "The app removes its green screen and places it in the scene", onClick: () => useObjectItem(ctx, it) }]),
             { label: "Copy file location", icon: "copy", onClick: () => copyPath(it) },
             { sep: true, label: "" },
             { label: "Remove from project", icon: "trash", danger: true, hint: "Removes the project's copy; your original file is not touched", onClick: () => remove(it) },

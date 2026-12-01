@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { importAssetFile, importBackground, importVideoFile, applyLut, useBackgroundItem } from "./imports";
+import { importAssetFile, importBackground, importVideoFile, applyLut, useBackgroundItem, useObjectItem, importObject } from "./imports";
 import type { MediaDrag } from "./Media";
 import { Api, ApiError, JobState, ProjectState, BatchState, BenchState, ReportConfig, Validation, AiDevice, connection } from "./api";
 import * as m from "./model";
@@ -8,6 +8,7 @@ import { Preview, Mode } from "./Preview";
 import { Timeline } from "./Timeline";
 import { GpuChip } from "./Gpu";
 import { useBoxSel, setBoxSel } from "./boxSel";
+import { layerBox, pivot, useAssetAspect } from "./layerbox";
 import { mergeBlueprint, applyStrength, ExecOptions } from "./merge";
 import { Properties } from "./Properties";
 import { Sidebar, TABS, Tab, Ctx } from "./Sidebar";
@@ -48,6 +49,9 @@ function Editor({ api }: { api: Api }) {
   const [exportOpen, setExportOpen] = useState(false);
   const [photoSaveOpen, setPhotoSaveOpen] = useState(false);
   const boxSel = useBoxSel();
+  const selLayer = project ? bp.operations.find(o => o.id === sel && o.type === "layer") : undefined;
+  const selAsset = selLayer ? bp.assets.find(a => a.id === selLayer.parameters?.asset_id) : undefined;
+  const layerAspect = useAssetAspect(project ? api : null, selAsset?.path ?? null, selAsset?.type ?? null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [importMenu, setImportMenu] = useState(false);
   useEffect(() => { if (window.evp?.isElectron) document.body.classList.add("electron"); }, []);
@@ -280,6 +284,7 @@ function Editor({ api }: { api: Api }) {
       if (d.path === project.source?.path) return;
       api.setSource(d.path).then(p => { load(p); toast(`'${d.name}' is now the source video`); }).catch((e: any) => toast(e.message, "err")); return;
     }
+    if (lane === "layers") { useObjectItem(ctx, d, at); return; }                           // dropped on the Objects track: a second object
     if (lane !== "background") { toast("Drop a background on the Background track", "err"); return; }
     useBackgroundItem(ctx, d, at);
   };
@@ -302,6 +307,7 @@ function Editor({ api }: { api: Api }) {
           {importMenu && <div className="menu" role="menu" onMouseLeave={() => setImportMenu(false)}>
             <button role="menuitem" onClick={() => { setImportMenu(false); importVideoFile(ctx); }}><Icon n="film" size={15} /> Video (the footage to edit)…</button>
             <button role="menuitem" onClick={() => { setImportMenu(false); importBackground(ctx); }}><Icon n="image" size={15} /> Background image or video…</button>
+            <button role="menuitem" onClick={() => { setImportMenu(false); importObject(ctx); }}><Icon n="layers" size={15} /> Second object (green screen video or picture)…</button>
             <button role="menuitem" onClick={() => { setImportMenu(false); importAssetFile(ctx, "Import a colour LUT (.cube / .3dl)", "any"); }}><Icon n="color" size={15} /> Colour LUT…</button>
           </div>}
         </span>
@@ -328,7 +334,16 @@ function Editor({ api }: { api: Api }) {
           <div className="recovery"><Icon n="check" /> Restored your work exactly as you left it{project.restored_at ? ` (${new Date(project.restored_at * 1000).toLocaleString()})` : ""}. It was auto-saved but not yet saved as a version.
             <Btn label="Save now" kind="primary" onClick={save} />
             <Btn label="Back to last saved version" onClick={async () => { try { load(await api.revert()); toast("Went back to the last saved version"); } catch (e: any) { toast(e.message, "err"); } }} /></div>)}
-        <Preview photo={!!project.photo} boxes={(() => { const o = bp.operations.find(x => x.id === sel); const q = o?.parameters ?? {};
+        <Preview photo={!!project.photo} objectBox={(() => {
+            if (!selLayer || !layerAspect || !video) return null;
+            const q = selLayer.parameters ?? {}; const num = (k: string, d: number) => (typeof q[k] === "number" ? q[k] as number : d);
+            const geo = { x: num("x", 0), y: num("y", 0), scale: num("scale", 0.5), anchor: (q.anchor === "center" ? "center" : "bottom") as "bottom" | "center" };
+            const res = typeof bp.output?.resolution === "string" && /^\d+x\d+$/.test(bp.output.resolution) ? bp.output.resolution.split("x").map(Number) : [video.width, video.height];
+            const box = layerBox(geo, layerAspect, res[0] / res[1]);
+            const cur = (b: Blueprint, k: string, d: number) => { const v = b.operations.find(o => o.id === selLayer.id)?.parameters?.[k]; return typeof v === "number" ? v : d; };     // the latest value, so fast drags lose no steps
+            return { box, pivotAt: pivot(box, geo.anchor), label: selLayer.label || "Second object",
+              onMove: (dx: number, dy: number) => edit(b => m.setParam(m.setParam(b, selLayer.id, "x", +(cur(b, "x", 0) + dx).toFixed(4)), selLayer.id, "y", +(cur(b, "y", 0) + dy).toFixed(4)), `obj:${selLayer.id}`),
+              onScale: (f: number) => edit(b => m.setParam(b, selLayer.id, "scale", +Math.min(4, Math.max(0.02, cur(b, "scale", 0.5) * f)).toFixed(4)), `obj:${selLayer.id}`) }; })()} boxes={(() => { const o = bp.operations.find(x => x.id === sel); const q = o?.parameters ?? {};
             if (!o || o.type !== "studio_look" || !(typeof q.colour_light === "number" && q.colour_light > 0) || !Array.isArray(q.colour_zones) || !q.colour_zones.length) return null;
             return { list: q.colour_zones as any[], selected: Math.min(boxSel, q.colour_zones.length - 1), onSelect: setBoxSel,
               onChange: (i: number, patch: Record<string, any>) => edit(b => m.setParam(b, o.id, "colour_zones", (q.colour_zones as any[]).map((z, k) => k === i ? { ...z, ...patch } : z)), `box:${o.id}:${i}`) }; })()} zone={(() => { const o = bp.operations.find(x => x.id === sel); const q = o?.parameters ?? {};

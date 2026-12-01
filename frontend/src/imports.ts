@@ -94,3 +94,38 @@ export function useBackgroundItem(ctx: Ctx, item: { path: string; kind: string; 
   if (!ctx.video) { ctx.toast("Import a source video first, then use this background", "err"); return; }
   addBackground(ctx, ensureAsset(ctx, item), at);
 }
+
+
+// ---------------------------------------------------------------------------------------------- second objects (layers)
+/** add a SECOND OBJECT (a video or picture on a green screen) over the whole video; it is keyed, placed and graded on its own */
+export function addObject(ctx: Ctx, assetId: string, at?: number) {
+  const spec = ctx.schema.operations["layer"];
+  if (!spec) { ctx.toast("This version of the engine has no second objects", "err"); return; }
+  if (!ctx.video) { ctx.toast("Import a source video first, then add the second object", "err"); return; }
+  const d = ctx.duration || ctx.video.duration;
+  const a = m.snap(Math.min(Math.max(0, at ?? 0), Math.max(0, d - 0.5)), ctx.video.fps);
+  const asset = ctx.bp.assets.find(x => x.id === assetId);
+  const hasBg = ctx.bp.operations.some(o => o.type === "background_replacement" && o.enabled !== false);
+  let id = "";
+  ctx.edit(bp => {
+    const r = m.addOp(bp, spec, a, d); id = r.id;
+    const bg = bp.operations.find(o => o.type === "background_replacement" && o.enabled !== false);
+    let nb = m.setParam(r.bp, r.id, "asset_id", assetId);
+    nb = { ...nb, operations: nb.operations.map(o => o.id === r.id ? { ...o, label: asset ? asset.id.replace(/_/g, " ") : "Second object", depends_on: bg ? [bg.id] : undefined } : o) };
+    return nb;
+  });
+  setTimeout(() => ctx.setSel(id), 0);
+  ctx.toast(hasBg ? `Second object added: it is keyed (its green removed) and placed in the scene. Move and size it in Properties or on the picture.`
+    : "Second object added. It needs a background: add one in Backgrounds (the object is shown inside the new background).");
+}
+
+export function useObjectItem(ctx: Ctx, item: { path: string; kind: string; name: string }, at?: number) {
+  if (item.kind === "lut") { ctx.toast("A colour LUT cannot be an object", "err"); return; }
+  addObject(ctx, ensureAsset(ctx, item), at);
+}
+
+/** pick a video or picture on a green screen, store it in the project and add it as a second object */
+export async function importObject(ctx: Ctx) {
+  const id = await importAssetFile(ctx, "Import the second object (a video or picture shot on a green screen)", "any");
+  if (id) addObject(ctx, id);
+}
