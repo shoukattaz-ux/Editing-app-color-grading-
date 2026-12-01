@@ -285,7 +285,8 @@ def test_registry_flags_match_the_documented_set():
     anim = {t: sorted(n for n, p in s.params.items() if p.animatable) for t, s in OPERATIONS.items() if any(p.animatable for p in s.params.values())}
     assert "blur" not in anim["background_replacement"] and "denoise" not in anim.get("video_enhancement", [])
     assert set(anim) == {"color_grading", "chroma_key", "background_removal", "background_replacement", "text_overlay", "audio_gain",
-                         "face_tone_correction", "face_relighting", "ai_upscale"}
+                         "face_tone_correction", "face_relighting", "ai_upscale", "layer"}
+    assert anim["layer"] == ["opacity", "rotation", "scale", "x", "y"]            # the second object's motion path (verified against static renders in test_layers.py)
     assert all(OPERATIONS[t].params[n].type in ("number", "integer") for t, ns in anim.items() for n in ns)
 
 
