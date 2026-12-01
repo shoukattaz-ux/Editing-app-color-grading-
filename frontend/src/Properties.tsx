@@ -250,7 +250,10 @@ function LightPattern({ op, edit }: { op: Op; edit: Edit }) {
 }
 
 /** A second object: what it is, and one-click grades for it */
-function LayerCard({ op, bp, edit, onSelect, t }: { op: Op; bp: Blueprint; edit: Edit; onSelect: (id: string) => void; t: number }) {
+function LayerCard({ op, bp, edit, onSelect, t, importPicture }: { op: Op; bp: Blueprint; edit: Edit; onSelect: (id: string) => void; t: number; importPicture?: () => Promise<string | null> }) {
+  const views: { asset_id: string; yaw: number }[] = Array.isArray(op.parameters?.views) ? (op.parameters!.views as any[]) : [];
+  const setViews = (v: { asset_id: string; yaw: number }[]) => edit(b => m.setParam(b, op.id, "views", v.length ? v : undefined), `p:${op.id}:views`);
+  const addView = async () => { const id = importPicture ? await importPicture() : null; if (id && views.length < 8) setViews([...views, { asset_id: id, yaw: views.length ? Math.min(90, Math.max(...views.map(v => v.yaw)) + 20) : 35 }]); };
   const pr = op.parameters ?? {};
   const following = pr.follow_head === true;
   const smooth = typeof pr.follow_smooth === "number" ? pr.follow_smooth : 0.5;
@@ -287,6 +290,17 @@ function LayerCard({ op, bp, edit, onSelect, t }: { op: Op; bp: Blueprint; edit:
           return <label className="field" key={k as string}><span className="fl">{label as string} <em>{Math.round(v * 100)}%</em></span>
             <input type="range" min={0} max={1} step={0.01} value={v} onChange={e => setP(k as string, +e.target.value)} aria-label={label as string} /></label>;
         })}
+        {following && <div className="viewslist">
+          <div className="master-head"><h4>Views for head turns</h4><span className="muted small">{views.length ? `${views.length} extra` : "front only"}</span></div>
+          <p className="muted small">The object's picture is the view for a head facing the camera. Add pictures of the same object seen from the side (rendered from the same camera and centred on the head), each with the head turn in degrees where it is shown. A view for one side is also used, mirrored, for the other.</p>
+          {views.map((v, i) => <div className="btn-row" key={i}>
+            <span className="small" title={v.asset_id}>{v.asset_id}</span>
+            <input type="number" min={-90} max={90} step={5} value={v.yaw} aria-label={`Head turn for ${v.asset_id}`} onChange={e => setViews(views.map((w, k) => k === i ? { ...w, yaw: Math.max(-90, Math.min(90, +e.target.value || 0)) } : w))} />°
+            <Btn icon="trash" label="" onClick={() => setViews(views.filter((_, k) => k !== i))} title="Remove this view" />
+          </div>)}
+          <div className="btn-row"><Btn icon="plus" label="Add a view picture…" onClick={addView} disabled={!importPicture || views.length >= 8} title="A picture of the object turned, for when the head turns" />
+            {views.length > 0 && <label className="small"><input type="checkbox" checked={op.parameters?.views_mirror !== false} onChange={e => setP("views_mirror", e.target.checked ? undefined : false)} /> mirror for the other side</label>}</div>
+        </div>}
         {following && <label className="field"><span className="fl">Smoothing <em>{Math.round(smooth * 100)}%</em></span>
           <input type="range" min={0} max={1} step={0.01} value={smooth} onChange={e => setP("follow_smooth", +e.target.value)} aria-label="Head following smoothing" /></label>}
         {following && hasKf && <div className="issue warning">This object has x / y / size / rotation keyframes. They are ignored while it follows the head.</div>}
@@ -609,14 +623,14 @@ function MasterAmount({ op, spec, edit }: { op: Op; spec: ParamSpec; edit: Edit 
     </section>);
 }
 
-export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, selClip, edit, t, setT, issues, onReapply, onSelect, onSelectClip, onCut, onDeleteClip, importAsset, plateNotes, keyDoctor, cameraNotes, hairNotes, floorNotes }: {
+export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, selClip, edit, t, setT, issues, onReapply, onSelect, onSelectClip, onCut, onDeleteClip, importAsset, importPicture, plateNotes, keyDoctor, cameraNotes, hairNotes, floorNotes }: {
   floorNotes?: Record<string, { y: number; cut: boolean }>;
   hairNotes?: Record<string, { used: number; skipped: number }>;
   cameraNotes?: Record<string, CameraNote>;
   enhanceNotes?: Record<string, EnhanceNote>;
   api?: Api;
   keyDoctor?: (opId: string) => Promise<any>;
-  importAsset?: () => Promise<string | null>; plateNotes?: Record<string, { used: number; rejected: number }>;
+  importAsset?: () => Promise<string | null>; importPicture?: () => Promise<string | null>; plateNotes?: Record<string, { used: number; rejected: number }>;
   bp: Blueprint; schema: Schema; video: VideoInfo | null; layout: m.Layout; sel: string | null; selClip: string | null; edit: Edit; t: number; setT: (t: number) => void; issues: Issue[];
   onReapply: () => void; onSelect: (id: string | null) => void; onSelectClip: (id: string | null) => void; onCut: () => void; onDeleteClip: () => void;
 }) {
@@ -653,7 +667,7 @@ export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, 
       {op.type === "color_grading" && <AutoEnhance op={op} edit={edit} note={enhanceNotes?.[op.id]} />}
       {op.type === "color_grading" && <Cinematic op={op} edit={edit} video={video} />}
       {op.type === "face_restoration" && <FaceRestoration op={op} edit={edit} api={api} />}
-      {op.type === "layer" && <LayerCard op={op} bp={bp} edit={edit} onSelect={onSelect} t={t} />}
+      {op.type === "layer" && <LayerCard op={op} bp={bp} edit={edit} onSelect={onSelect} t={t} importPicture={importPicture} />}
       {op.type === "matte_mask" && <MaskTools op={op} edit={edit} />}
       {op.type === "background_replacement" && <FloorFx op={op} edit={edit} note={floorNotes?.[op.id]} />}
       {(op.type === "studio_look" || op.type === "face_relighting") && <MasterLight ops={[op]} edit={edit} />}
@@ -667,7 +681,7 @@ export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, 
       {op.type === "color_grading" && <section><h4>Colour wheels</h4><ColorWheels op={op} edit={edit} /></section>}
       <section>
         <h4>{spec?.parameters.amount ? "Fine-tune" : "Parameters"}</h4>
-        {spec ? Object.entries(spec.parameters).filter(([k]) => k !== "amount" && !(op.type === "color_grading" && (k === "lift" || k === "gamma_rgb" || k === "gain"))).map(([k, ps]) => (
+        {spec ? Object.entries(spec.parameters).filter(([k, ps]) => k !== "amount" && ps.type !== "views" && ps.type !== "boxes" && !(op.type === "color_grading" && (k === "lift" || k === "gamma_rgb" || k === "gain"))).map(([k, ps]) => (
           <ParamField key={k} name={k} spec={ps} op={op} bp={bp} t={t} fps={fps} opLen={Math.max(1 / fps, end - op.start)} edit={edit} setT={setT} />))
           : <p className="muted">Unknown operation type — see Blueprint errors.</p>}
       </section>

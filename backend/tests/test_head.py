@@ -152,3 +152,111 @@ def test_hide_hair_bakes_a_mask_and_the_render_uses_it(prep, media, tmp_path, mo
     assert Image.open(io.BytesIO(png_bytes)).size[0] > 0
     assert list((tmp_path / "head").glob("*_hide.mkv"))                               # the mask was baked next to the object
     assert p.plan.head_layers["o"].hide_path
+
+
+# ---------------------------------------------------------------- 3D head pose and views for different head turns
+def _landmarks(yaw_deg=0.0, pitch_deg=0.0, W=1280, H=720, tz=900.0, tx=100.0, ty=-50.0):
+    """the 5 face landmarks of the generic head turned `yaw` (nose towards the picture's right when positive) and tilted up by `pitch`"""
+    import cv2
+    a, b = np.radians(-yaw_deg), np.radians(-pitch_deg)
+    Ry = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+    Rx = np.array([[1, 0, 0], [0, np.cos(b), -np.sin(b)], [0, np.sin(b), np.cos(b)]])
+    rv, _ = cv2.Rodrigues(Ry @ Rx)
+    K = np.array([[W, 0, W / 2], [0, W, H / 2], [0, 0, 1.0]])
+    R = Ry @ Rx
+    skull = head.SKULL_CENTRE.reshape(3)
+    t = (skull + np.array([tx, ty, tz])) - R @ skull                                          # a real head turns about the middle of the skull, not the nose
+    pts, _ = cv2.projectPoints(head.HEAD_MODEL, rv, t.reshape(3, 1), K, None)
+    return pts.reshape(5, 2)
+
+
+@pytest.mark.parametrize("yaw,pitch", [(-55, 0), (-30, 10), (0, 0), (25, -15), (60, 0)])
+def test_pnp_recovers_turn_and_nod(yaw, pitch):
+    lm = _landmarks(yaw, pitch)
+    y, p, hx, hy, size = head.pnp_pose(lm, 1280, 720)
+    assert y == pytest.approx(yaw, abs=1.5) and p == pytest.approx(pitch, abs=1.5)
+    nose_dx = lm[2, 0] - lm[:2, 0].mean()
+    assert (nose_dx > 1) == (yaw > 5) or abs(yaw) < 6                                      # positive yaw = the nose is to the right of the eyes
+
+
+def test_a_turned_head_keeps_its_size_and_the_skull_centre_stays_put():
+    a = head.pose_of(type("T", (), {"lm": _landmarks(0)})(), 1280, 720)
+    b = head.pose_of(type("T", (), {"lm": _landmarks(50)})(), 1280, 720)
+    assert b.ied == pytest.approx(a.ied, rel=0.05)                                        # foreshortening is taken out of the size
+    assert abs(b.hx - a.hx) < abs(b.cx - a.cx) + 1                                         # the skull moves less than the eyes
+    assert b.yaw == pytest.approx(50, abs=2)
+
+
+def test_a_bad_fit_is_not_trusted():
+    junk = np.array([[100, 100], [101, 100], [500, 400], [50, 600], [900, 20]], float)
+    assert head.pnp_pose(junk, 1280, 720) is None
+
+
+def test_pick_and_blend_views():
+    ys = [-35.0, 0.0, 35.0, 70.0]
+    assert head.pick_views(ys, 0.0) in ((1, 2, 0.0), (0, 1, 1.0))
+    a, b, w = head.pick_views(ys, 17.5); assert (a, b) == (1, 2) and w == pytest.approx(0.5)
+    assert head.pick_views(ys, -90) == (0, 0, 0.0) and head.pick_views(ys, 120) == (3, 3, 0.0)
+    assert head.pick_views([0.0], 40) == (0, 0, 0.0)
+    red = np.zeros((4, 4, 4), np.uint8); red[..., 0] = 255; red[..., 3] = 255
+    blue = np.zeros((4, 4, 4), np.uint8); blue[..., 2] = 255; blue[..., 3] = 255
+    mid = head.blend_views(red, blue, 0.5)
+    assert abs(int(mid[0, 0, 0]) - 128) <= 1 and abs(int(mid[0, 0, 2]) - 128) <= 1 and mid[0, 0, 3] == 255
+    clear = np.zeros((4, 4, 4), np.uint8)
+    assert head.blend_views(red, clear, 0.5)[0, 0, 0] == 255                                # fading to nothing does not darken the colour, only the alpha
+
+
+def test_views_are_mirrored_for_the_other_side_unless_given():
+    left = np.zeros((2, 3, 4), np.uint8); left[:, 0] = 255
+    out = head.expand_views([(0.0, np.zeros((2, 3, 4), np.uint8)), (35.0, left)], True)
+    assert [y for y, _ in out] == [-35.0, 0.0, 35.0]
+    assert out[0][1][0, 2, 0] == 255 and out[0][1][0, 0, 0] == 0                              # mirrored
+    assert [y for y, _ in head.expand_views([(0.0, left), (35.0, left), (-30.0, left)], True)] == [-30.0, 0.0, 35.0]
+    assert [y for y, _ in head.expand_views([(0.0, left), (35.0, left)], False)] == [0.0, 35.0]
+
+
+def test_views_parameter_is_validated(prep, media):
+    from evp.blueprint import parse_blueprint
+    base = [{"id": "k", "type": "background_removal", "start": 0, "parameters": {"mode": "chroma"}},
+            {"id": "r", "type": "background_replacement", "start": 0, "parameters": {"color": "#303030"}, "depends_on": ["k"]}]
+    def run(views):
+        Image.new("RGBA", (40, 40), (255, 0, 0, 255)).save(media["dir"] / "v0.png")
+        ly = {"id": "o", "type": "layer", "start": 0, "depends_on": ["r"], "parameters": {"asset_id": "a", "key": False, "follow_head": True, "views": views}}
+        return prep(bp(ops=base + [ly], assets=[{"id": "a", "type": "image", "path": str(media["dir"] / "v0.png")}, {"id": "b", "type": "image", "path": str(media["dir"] / "v0.png")}]))
+    assert run([{"asset_id": "b", "yaw": 35}]).plan
+    assert not run([{"asset_id": "nope", "yaw": 35}]).plan                                    # unknown picture
+    assert not run([{"asset_id": "b", "yaw": 200}]).plan                                      # head turn out of range
+    assert not run([{"asset_id": "b", "yaw": 10}] * 9).plan                                   # too many
+    assert not run("b").plan
+
+
+def test_the_view_for_the_head_turn_is_baked(prep, media, tmp_path, monkeypatch):
+    """a red front view and a blue side view: the head turns during the clip, and the object changes colour with it"""
+    from evp.engine import render_frame
+    class TurnTrk(Trk):
+        def update(self, bgr):
+            i = self.i; self.i += 1
+            t = type("T", (), {})(); t.missed = 0; t.box = (0, 0, 80, 100)
+            lm = _landmarks(0 if i < 10 else 40, 0, 320, 180, 600.0, 0, 0)                  # facing the camera, then turned 40 degrees from frame 10 on
+            t.lm = lm; return [(t, 1.0)]
+    monkeypatch.setattr(head, "FaceTracker", lambda *a, **k: TurnTrk())
+    d = media["dir"]
+    Image.fromarray(np.dstack([np.tile(np.array([255, 0, 0], np.uint8), (60, 60, 1)), np.full((60, 60), 255, np.uint8)])).save(d / "front.png")
+    Image.fromarray(np.dstack([np.tile(np.array([0, 0, 255], np.uint8), (60, 60, 1)), np.full((60, 60), 255, np.uint8)])).save(d / "side.png")
+    ops = [{"id": "k", "type": "background_removal", "start": 0, "parameters": {"mode": "chroma"}},
+           {"id": "r", "type": "background_replacement", "start": 0, "parameters": {"color": "#303030"}, "depends_on": ["k"]},
+           {"id": "o", "type": "layer", "start": 0, "depends_on": ["r"],
+            "parameters": {"asset_id": "front", "key": False, "scale": 0.3, "anchor": "center", "order": "front", "follow_head": True, "follow_at": 0.0, "follow_smooth": 0.0,
+                           "views": [{"asset_id": "side", "yaw": 40}]}}]
+    p = prep(bp(ops=ops, assets=[{"id": "front", "type": "image", "path": str(d / "front.png")}, {"id": "side", "type": "image", "path": str(d / "side.png")}]))
+    assert p.plan, [e.message for e in p.report.errors]
+    n = p.plan.blueprint.output
+    head.raw_poses(media["video"], n.width, n.height, n.fps, range(0, 60), str(tmp_path), p.plan.edl, None, None, lambda: TurnTrk())
+    def colour(t):
+        im = np.asarray(Image.open(io.BytesIO(render_frame(p.plan, media["video"], t, None, str(tmp_path)))).convert("RGB"), dtype=int)
+        m = (im.max(axis=2) > 200) & (np.abs(im[..., 0] - im[..., 2]) > 150)
+        assert m.sum() > 30
+        return im[m].mean(axis=0)
+    early, late = colour(0.1), colour(1.0)
+    assert early[0] > 200 and early[2] < 60                                                  # facing the camera: the front view (red)
+    assert late[2] > 200 and late[0] < 60                                                    # turned 40 degrees: the side view (blue)

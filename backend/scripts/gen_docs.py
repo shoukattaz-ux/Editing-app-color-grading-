@@ -19,7 +19,7 @@ def json_schema_doc() -> dict:
             elif p.type == "enum": d.update(type="string", enum=list(p.enum))
             elif p.type == "color": d.update(type="string", pattern="^(#?[0-9a-fA-F]{6}|green|blue|black|white|red|gray|grey)$")
             elif p.type in ("string", "asset"): d["type"] = "string"
-            elif p.type == "points": d["type"] = "array"
+            elif p.type in ("points", "views", "boxes"): d["type"] = "array"
             if p.default is not None: d["default"] = p.default
             if p.animatable: d["x-animatable"] = True
             props[k] = d

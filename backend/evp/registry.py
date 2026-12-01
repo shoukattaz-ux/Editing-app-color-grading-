@@ -77,6 +77,7 @@ class OpSpec:
 
 from .studio import PRESET_NAMES
 N, I, B, S, C, E, A, PT = ("number", "integer", "boolean", "string", "color", "enum", "asset", "points")
+VW = "views"          # a short list of extra pictures of a wig / hat, each for a head turn (see layer.views)
 BX = "boxes"          # a short list of coloured light boxes (see studio_look.colour_zones)
 
 _KEY_PARAMS = {
@@ -236,6 +237,8 @@ _reg(OpSpec("layer", "Second Object", "Compositing", STAGE_COMPOSITE, "layers",
              "follow_head": Param(B, False, desc="FOLLOW THE HEAD: the object (a wig, a hat, glasses) stays fixed to the main subject's head and moves, sizes and tilts with it. Place the object on the head at the moment 'follow_at', and it keeps that place for the rest of the clip. It follows the head in the picture (position, size, tilt), not turning or nodding."),
              "follow_at": Param(N, -1.0, -1.0, 36000.0, unit="s", desc="[follow_head] the moment (timeline seconds) where x, y, scale and rotation are exact: where you placed the object on the head. -1 = the start of the object."),
              "follow_smooth": Param(N, 0.5, 0.0, 1.0, desc="[follow_head] smoothing of the tracked head movement: more = steadier, less = follows every small movement."),
+             "views": Param(VW, None, desc="[follow_head] OTHER VIEWS of the object for when the head turns: up to 8 pictures (assets) each with the head turn in degrees where it is shown, e.g. [{asset_id: wig_34, yaw: 35}, {asset_id: wig_side, yaw: 70}]. 'asset_id' of the object is the view for the head facing the camera (yaw 0). Positive yaw = the face turns towards the right of the picture. The app shows the view nearest to the head's turn and fades between the two nearest. Render all views from the same camera, centred on the head, in the same picture size."),
+             "views_mirror": Param(B, True, desc="[views] a view for one side is also used, mirrored, for the other side (a wig is usually symmetrical), unless you give a view for that side yourself."),
              "hide_hair": Param(N, 0.0, 0.0, 1.0, desc="[follow_head] HIDE THE PERSON'S OWN HAIR round the object (a wig): hair-coloured parts of the head and its sides are cut away so the background shows instead. Found by colour (what is not skin-coloured), so it works best with hair that differs from the skin; it does not work well with blond or light hair. 0 = off."),
              "hide_hair_reach": Param(N, 0.4, 0.0, 1.0, desc="[hide_hair] how far down the sides of the face the hair is hidden: 0 = only the top of the head, 1 = down to the shoulders."),
              "head_shadow": Param(N, 0.0, 0.0, 1.0, desc="[follow_head] the object casts a soft shadow on the forehead and face of the person (only on the face), so it sits on the head instead of floating."),

@@ -185,6 +185,16 @@ def _coerce(name: str, spec: Param, v: Any) -> Any:
     if t == "asset":
         if not isinstance(v, str) or not ID_RE.match(v): raise ValueError(f"'{name}' must be an asset id")
         return v
+    if t == "views":
+        if not isinstance(v, list) or len(v) > 8: raise ValueError(f"'{name}' must be a list of at most 8 views")
+        out = []
+        for i, z in enumerate(v):
+            if not isinstance(z, dict): raise ValueError(f"'{name}'[{i}] must be an object")
+            aid, yaw = z.get("asset_id"), z.get("yaw")
+            if not isinstance(aid, str) or not ID_RE.match(aid): raise ValueError(f"'{name}'[{i}].asset_id must be an asset id")
+            if isinstance(yaw, bool) or not isinstance(yaw, (int, float)) or not (-90 <= yaw <= 90): raise ValueError(f"'{name}'[{i}].yaw must be a number from -90 to 90 (degrees of head turn)")
+            out.append({"asset_id": aid, "yaw": float(yaw)})
+        return out
     if t == "boxes":
         if not isinstance(v, list) or len(v) > 6: raise ValueError(f"'{name}' must be a list of at most 6 boxes")
         out = []
@@ -531,6 +541,11 @@ def parse_blueprint(text_or_obj: Any, video: VideoInfo | None, policy: PathPolic
                     rep.err("UNKNOWN_ASSET", f"Parameter '{pn}' references unknown asset '{params[pn]}'", oid, f"{p}.parameters.{pn}"); continue
                 if a.type not in ps.asset_types:
                     rep.err("ASSET_TYPE_MISMATCH", f"Asset '{a.id}' is a {a.type}; '{pn}' needs {'/'.join(ps.asset_types)}", oid, f"{p}.parameters.{pn}")
+        for pn, ps in spec.params.items():                                       # pictures listed inside a parameter (a wig's other views)
+            for vi, vw in enumerate(params.get(pn) or [] if ps.type == "views" else []):
+                a = assets.get(vw["asset_id"])
+                if a is None: rep.err("UNKNOWN_ASSET", f"'{pn}'[{vi}] references unknown asset '{vw['asset_id']}'", oid, f"{p}.parameters.{pn}")
+                elif a.type != "image": rep.err("ASSET_TYPE_MISMATCH", f"Asset '{a.id}' is a {a.type}; a view must be a picture", oid, f"{p}.parameters.{pn}")
         hair_on = otype == "background_removal" and params["mode"] == "screen" and params.get("hair_detail", 0.0) > 0
         if otype == "background_removal" and (params["mode"] == "ai" or hair_on):
             from .ml.models import runtime_available, is_installed, MODELS
