@@ -416,3 +416,48 @@ export function describeChange(a: Blueprint, b: Blueprint, titleOf: (type: strin
   if (JSON.stringify(a.output ?? null) !== JSON.stringify(b.output ?? null)) return "Change output settings";
   return "Change";
 }
+
+
+// ---- second objects (layers) and the grades aimed at them
+/** the Color Gradings aimed at one second object (they are shown under its clip) */
+export const layerGrades = (bp: Blueprint, layerId: string): Op[] => bp.operations.filter(o => o.type === "color_grading" && o.parameters?.layer_id === layerId);
+/** a grade aimed at a second object that exists */
+export const isLayerChild = (bp: Blueprint, o: Op): boolean => o.type === "color_grading" && !!o.parameters?.layer_id && bp.operations.some(x => x.id === o.parameters!.layer_id && x.type === "layer");
+/** a short name for a grade in menus */
+export const gradeName = (o: Op): string => (o.label || "Color Grading") + (o.parameters?.layer_id ? " (an object)" : o.parameters?.apply_to === "subject" ? " (main subject)" : o.parameters?.apply_to === "background" ? " (background)" : " (whole picture)");
+/** the grade's explicit settings with any 'same_as' link followed (the engine does the same: the linked grade's settings, keeping only its own amount / target) */
+export function explicitGrade(bp: Blueprint, id: string, depth = 0): Record<string, any> {
+  const o = bp.operations.find(x => x.id === id); if (!o) return {};
+  const p = o.parameters ?? {};
+  if (!p.same_as || depth > 6) return { ...p };
+  const own: Record<string, any> = {}; for (const k of ["amount", "apply_to", "layer_id", "same_as"]) if (p[k] !== undefined) own[k] = p[k];
+  return { ...explicitGrade(bp, p.same_as, depth + 1), ...own };
+}
+/** add a Color Grading aimed at one second object: its own settings, a LINK to another grade (same_as: it follows that grade), or a COPY of another grade's settings */
+export function addLayerGrade(bp: Blueprint, layerId: string, from?: { id: string; mode: "link" | "copy" }): { bp: Blueprint; id?: string } {
+  const ly = bp.operations.find(o => o.id === layerId && o.type === "layer"); if (!ly) return { bp };
+  const id = uniqueId(bp, "color_grading");
+  let parameters: Record<string, any> = { layer_id: layerId };
+  if (from?.mode === "link") parameters.same_as = from.id;
+  else if (from) { const { same_as: _s, layer_id: _l, apply_to: _a, ...rest } = explicitGrade(bp, from.id); parameters = { ...rest, layer_id: layerId }; }
+  const op: Op = { id, type: "color_grading", start: ly.start, end: ly.end, parameters };
+  return { bp: withOps(bp, [...bp.operations, op]), id };
+}
+/** a linked grade for the background (or the main subject) that follows an existing grade */
+export function addLinkedGrade(bp: Blueprint, fromId: string, applyTo: "subject" | "background"): { bp: Blueprint; id?: string } {
+  const src = bp.operations.find(o => o.id === fromId && o.type === "color_grading"); if (!src) return { bp };
+  const id = uniqueId(bp, "color_grading");
+  const op: Op = { id, type: "color_grading", start: src.start, end: src.end, parameters: { apply_to: applyTo, same_as: fromId } };
+  return { bp: withOps(bp, [...bp.operations, op]), id };
+}
+/** a linked grade becomes independent: it keeps the settings it had, and stops following the other grade */
+export function unlinkGrade(bp: Blueprint, id: string): Blueprint {
+  const o = bp.operations.find(x => x.id === id); if (!o?.parameters?.same_as) return bp;
+  const full = explicitGrade(bp, id); delete full.same_as;
+  return mapOp(bp, id, x => ({ ...x, parameters: full }));
+}
+/** delete a second object together with the grades aimed at it */
+export const deleteLayer = (bp: Blueprint, id: string): Blueprint => {
+  const kids = new Set(layerGrades(bp, id).map(o => o.id));
+  return withOps(bp, bp.operations.filter(o => o.id !== id && !kids.has(o.id)).map(o => o.depends_on?.some(d => d === id || kids.has(d)) ? { ...o, depends_on: o.depends_on.filter(d => d !== id && !kids.has(d)) } : o));
+};

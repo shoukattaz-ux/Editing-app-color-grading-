@@ -3,10 +3,11 @@ import type { Blueprint, Op, Schema } from "./model";
 import * as m from "./model";
 import type { Issue, VideoInfo } from "./api";
 import { Btn, Icon, openContextMenu } from "./ui";
+import type { MenuItem } from "./ui";
 import { MEDIA_MIME, MediaDrag } from "./Media";
 
 const TRACKS: { id: string; label: string; icon: string }[] = [
-  { id: "video", label: "Video", icon: "film" }, { id: "background", label: "Background", icon: "image" },
+  { id: "video", label: "Video", icon: "film" }, { id: "background", label: "Background", icon: "image" }, { id: "layers", label: "Objects", icon: "layers" },
   { id: "effects", label: "Effects", icon: "wand" }, { id: "overlay", label: "Text / Graphics", icon: "text" }, { id: "audio", label: "Audio", icon: "audio" },
 ];
 const CAT_COLOR: Record<string, string> = { Keying: "#2fb57a", Compositing: "#7a6cf0", Color: "#e3913a", Enhance: "#3aa6e3", Graphics: "#e35a8a", Audio: "#a0a63a" };
@@ -26,6 +27,8 @@ export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selC
   const clipDrag = useRef<{ id: string; side: "start" | "end"; x0: number; edge0: number } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [dropLane, setDropLane] = useState("");
+  const [open, setOpen] = useState<Set<string>>(() => { try { return new Set<string>(JSON.parse(localStorage.getItem("evp.objectsOpen") ?? "[]")); } catch { return new Set<string>(); } });
+  const toggleOpen = (id: string) => setOpen(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); try { localStorage.setItem("evp.objectsOpen", JSON.stringify([...n])); } catch { /* ignore */ } return n; });
   const drag = useRef<{ id: string; mode: "move" | "start" | "end"; x0: number; op: Op } | null>(null);
   const width = Math.max(300, dur * zoom + 40);
   useEffect(() => { const w = (scroller.current?.clientWidth ?? 900) - 160; if (video) setZoom(Math.max(8, Math.min(600, w / video.duration))); }, [video?.duration]);
@@ -49,6 +52,7 @@ export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selC
     const res: Record<string, { op: Op; lane: number }[]> = {};
     const ends: Record<string, number[]> = {};
     [...bp.operations].sort((a, b) => a.start - b.start).forEach(op => {
+      if (m.isLayerChild(bp, op)) return;                                  // grades aimed at a second object are shown under its clip, not in the Effects track
       const tr = schema.operations[op.type]?.track ?? "effects";
       const e = ends[tr] ?? (ends[tr] = []);
       const end = op.end ?? dur;
@@ -59,6 +63,15 @@ export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selC
     return res;
   }, [bp.operations, schema, dur]);
 
+  // the Objects track: one row per second object, and (when it is expanded) one row for each grade aimed at it
+  const objectRows = useMemo(() => {
+    const rows: { op: Op; lane: number; child?: boolean }[] = [];
+    bp.operations.filter(o => o.type === "layer").sort((a, b) => a.start - b.start).forEach(l => {
+      rows.push({ op: l, lane: rows.length });
+      if (open.has(l.id)) m.layerGrades(bp, l.id).forEach(c => rows.push({ op: c, lane: rows.length, child: true }));
+    });
+    return rows;
+  }, [bp.operations, open]);
   const errIds = new Set(issues.filter(i => i.level === "error" && i.op_id).map(i => i.op_id));
   const seek = (e: React.PointerEvent, el: HTMLElement) => { const r = el.getBoundingClientRect(); setT(m.xToTime(e.clientX - r.left, zoom, fps, dur)); };
 
@@ -114,7 +127,7 @@ export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selC
             </div>
           </div>
           {TRACKS.map(tr => {
-            const items = lanes[tr.id] ?? [];
+            const items: { op: Op; lane: number; child?: boolean }[] = tr.id === "layers" ? objectRows : (lanes[tr.id] ?? []);
             const nl = Math.max(1, ...items.map(i => i.lane + 1));
             return (
               <div className="tl-row" key={tr.id} style={{ height: 8 + nl * 28 }}>
@@ -144,22 +157,44 @@ export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selC
                     </div>))}
                   {tr.id === "video" && layout.cut && layout.clips.slice(1).map(c => <i key={"cut" + c.id} className="cutmark" style={{ left: c.tStart * zoom - 1 }} />)}
                   {tr.id === "audio" && video?.has_audio && items.length === 0 && <div className="clip source audio" style={{ left: 0, width: dur * zoom, top: 4 }}><Icon n="audio" size={12} /> Source audio{layout.cut ? " (follows the cuts)" : ""}</div>}
-                  {items.map(({ op, lane }) => {
+                  {items.map(({ op, lane, child }) => {
                     const spec = schema.operations[op.type]; const end = op.end ?? dur;
+                    const isLayer = op.type === "layer";
+                    const kids = isLayer ? m.layerGrades(bp, op.id) : [];
+                    const grades = bp.operations.filter(o => o.type === "color_grading" && !m.isLayerChild(bp, o) && o.id !== op.id);
+                    const layers = bp.operations.filter(o => o.type === "layer");
                     return (
-                      <div key={op.id} className={`clip op ${sel === op.id ? "sel" : ""} ${op.enabled === false ? "off" : ""} ${errIds.has(op.id) ? "err" : ""}`}
-                        style={{ left: op.start * zoom, width: Math.max(10, (end - op.start) * zoom), top: 4 + lane * 28, background: CAT_COLOR[spec?.category ?? ""] ?? "#667" }}
+                      <div key={op.id} className={`clip op ${child ? "child" : ""} ${isLayer ? "layerclip" : ""} ${sel === op.id ? "sel" : ""} ${op.enabled === false ? "off" : ""} ${errIds.has(op.id) ? "err" : ""}`}
+                        style={{ left: op.start * zoom + (child ? 6 : 0), width: Math.max(10, (end - op.start) * zoom - (child ? 6 : 0)), top: 4 + lane * 28, background: child ? "#b9741f" : (CAT_COLOR[spec?.category ?? ""] ?? "#667") }}
                         title={`${spec?.title ?? op.type} · ${op.start.toFixed(2)}–${end.toFixed(2)}s`}
                         onPointerDown={e => down(e, op)} onPointerMove={moveDrag} onPointerUp={() => { drag.current = null; }}
                         onContextMenu={e => { setSel(op.id); setSelClip(null); const inside = t > op.start + 1 / fps && t < end - 1 / fps;
-                          openContextMenu(e, [
+                          const items: MenuItem[] = [];
+                          if (isLayer) {
+                            items.push({ label: open.has(op.id) ? "Collapse effects" : `Expand effects (${kids.length})`, icon: "layers", hint: "Show or hide the effects aimed at this object under its clip", onClick: () => toggleOpen(op.id) });
+                            items.push({ label: "Add a colour grade to this object", icon: "color", hint: "A grade for this object only", onClick: () => { const r = m.addLayerGrade(bp, op.id); if (r.id) { edit(() => r.bp); setSel(r.id); setOpen(o => new Set(o).add(op.id)); } } });
+                            grades.slice(0, 6).forEach(g => items.push({ label: `Same grade as: ${m.gradeName(g)}`, icon: "link", hint: "A grade for this object that follows that grade (change one, both change)", onClick: () => { const r = m.addLayerGrade(bp, op.id, { id: g.id, mode: "link" }); if (r.id) { edit(() => r.bp); setSel(r.id); setOpen(o => new Set(o).add(op.id)); } } }));
+                            grades.slice(0, 6).forEach(g => items.push({ label: `Copy the grade of: ${m.gradeName(g)}`, icon: "copy", hint: "A separate grade that starts with the same settings", onClick: () => { const r = m.addLayerGrade(bp, op.id, { id: g.id, mode: "copy" }); if (r.id) { edit(() => r.bp); setSel(r.id); setOpen(o => new Set(o).add(op.id)); } } }));
+                            items.push({ sep: true, label: "" });
+                          } else if (op.type === "color_grading") {
+                            if (op.parameters?.same_as) items.push({ label: "Make independent (keep these settings)", icon: "reset", hint: "Stop following the other grade", onClick: () => edit(b => m.unlinkGrade(b, op.id)) });
+                            layers.filter(l => l.id !== op.parameters?.layer_id).slice(0, 6).forEach(l => items.push({ label: `Also apply to: ${l.label || "Object " + l.id}`, icon: "link", hint: "Adds a grade for that object that follows this grade", onClick: () => { const r = m.addLayerGrade(bp, l.id, { id: op.id, mode: "link" }); if (r.id) { edit(() => r.bp); setSel(r.id); setOpen(o => new Set(o).add(l.id)); } } }));
+                            if (!op.parameters?.layer_id && op.parameters?.apply_to !== "background") items.push({ label: "Also apply to: the background", icon: "link", hint: "Adds a grade for the background that follows this grade", onClick: () => { const r = m.addLinkedGrade(bp, op.id, "background"); if (r.id) { edit(() => r.bp); setSel(r.id); } } });
+                            if (items.length) items.push({ sep: true, label: "" });
+                          }
+                          items.push(
                             { label: "Duplicate", icon: "copy", onClick: () => { const r = m.duplicateOp(bp, op.id); if (r.id) { edit(() => r.bp); setSel(r.id); } } },
                             { label: "Split at playhead", icon: "split", disabled: !inside, hint: inside ? "" : "Move the playhead inside this effect first", onClick: () => { const r = m.splitOp(bp, op.id, t, fps); if (r.ids) { edit(() => r.bp); setSel(r.ids[1]); } } },
                             { label: op.enabled === false ? "Turn on" : "Turn off (keep it, skip it)", icon: "eye", onClick: () => edit(b => m.toggleOp(b, op.id)) },
                             { sep: true, label: "" },
-                            { label: "Delete effect", icon: "trash", danger: true, hint: "Del", onClick: () => { edit(b => m.deleteOp(b, op.id)); setSel(null); } },
-                          ]); }}>
-                        <i className="handle l" /><span>{op.label || spec?.title || op.type}</span><i className="handle r" />
+                            { label: isLayer ? "Delete object and its effects" : "Delete effect", icon: "trash", danger: true, hint: "Del", onClick: () => { edit(b => (isLayer ? m.deleteLayer(b, op.id) : m.deleteOp(b, op.id))); setSel(null); } });
+                          openContextMenu(e, items); }}>
+                        <i className="handle l" />
+                        {isLayer && <button className="clip-exp" aria-label={open.has(op.id) ? "Collapse effects" : "Expand effects"} title={open.has(op.id) ? "Hide the effects of this object" : `Show the effects of this object (${kids.length})`}
+                          onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); toggleOpen(op.id); }}>{open.has(op.id) ? "▾" : "▸"}</button>}
+                        <span>{op.label || (child ? (op.parameters?.same_as ? "Colour grade (same as another)" : "Colour grade") : spec?.title) || op.type}</span>
+                        {isLayer && kids.length > 0 && !open.has(op.id) && <em className="clip-badge" title="Effects aimed at this object">+{kids.length}</em>}
+                        <i className="handle r" />
                         {kfTimes(op).filter(k => k >= 0 && k <= end - op.start).map(k => <i key={k} className="kfd" style={{ left: k * zoom - 4 }} title={`keyframe at ${(op.start + k).toFixed(2)}s`} />)}
                       </div>);
                   })}
