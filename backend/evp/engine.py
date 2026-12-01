@@ -316,17 +316,15 @@ def ensure_head_layers(plan: Plan, source: str, cache_dir: str, progress=None, c
         if ref_pose is None: continue                                                  # no face where the object was fixed: it stays where it is
         asset = plan.blueprint.assets[ly.params["asset_id"]]
         digest = hashlib.sha1(json.dumps([[round(v, 2) for v in (poses[f].to_list() if poses[f] else [0, 0, 0, 0])] for f in rng]).encode()).hexdigest()[:12]
-        key = head.bake_key(ly, ref_pose, digest, asset.resolved, r.params, W, H, fps, rng.start, len(rng), plan.edl, source, [plan.blueprint.assets[v["asset_id"]].resolved for v in (ly.params.get("views") or [])])
+        key = head.bake_key(ly, ref_pose, digest, asset.resolved, r.params, W, H, fps, rng.start, len(rng), plan.edl, [plan.blueprint.assets[v["asset_id"]].resolved for v in (ly.params.get("views") or [])])
         path = Path(cache_dir) / "head" / f"layer_{key}.mkv"
         path.parent.mkdir(parents=True, exist_ok=True)
-        hide = float(ly.params.get("hide_hair", 0.0)) > 0
-        hpath = path.with_name(path.stem + "_hide.mkv") if hide else None
         with fsutil.exclusive(path):
-            if not path.is_file() or (hide and not hpath.is_file()):
+            if not path.is_file():
                 head.bake_layer(ly, asset.resolved, asset.type, r.params, W, H, fps, rng, poses, ref_pose, path, cs,
                                 (lambda i, n, ly=ly: progress(i, n, ly.id, "Placing the object on the head")) if progress else None, cancel,
-                                source, plan.edl, hpath, [(v["yaw"], plan.blueprint.assets[v["asset_id"]].resolved) for v in (ly.params.get("views") or [])])
-        plan.head_layers[ly.id] = head.HeadRef(str(path), rng.start, len(rng), sum(1 for f in rng if poses[f] is not None), str(hpath) if hide else None)
+                                [(v["yaw"], plan.blueprint.assets[v["asset_id"]].resolved) for v in (ly.params.get("views") or [])])
+        plan.head_layers[ly.id] = head.HeadRef(str(path), rng.start, len(rng), sum(1 for f in rng if poses[f] is not None))
 
 
 def ensure_mattes(plan: Plan, source: str, cache_dir: str, progress=None, cancel=None, frame: int | None = None) -> None:

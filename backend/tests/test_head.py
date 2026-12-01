@@ -99,7 +99,7 @@ def test_baked_object_moves_with_the_head_and_keeps_its_transparency(prep, media
     assert x1 - x0 == pytest.approx(2 * 30, abs=6)                      # the tracked head moved 2 px per frame, 30 frames
 
 
-# ---------------------------------------------------------------- looking natural: hide the person's own hair, forehead shadow, hairline blend
+# ---------------------------------------------------------------- looking natural: forehead shadow and hairline blend
 def _face_picture():
     """a skin-coloured face (eyes at (200,150), eye distance 60) with dark hair on top and down both sides, on a grey background"""
     img = np.full((360, 400, 3), 120, np.uint8)
@@ -107,21 +107,6 @@ def _face_picture():
     cv2.ellipse(img, (200, 170), (110, 150), 0, 0, 360, (45, 30, 25), -1)                 # hair: a big dark shape
     cv2.ellipse(img, (200, 190), (75, 110), 0, 0, 360, (205, 160, 135), -1)              # the face in front of it
     return img
-
-
-def test_hair_mask_hides_hair_but_keeps_skin_and_eyes():
-    img = _face_picture(); pose = Pose(200, 150, 60, 0)
-    keep = head.hair_keep_mask(img, pose, 1.0, 0.5)
-    assert keep[60, 200] < 0.2                      # the dark hair above the forehead is hidden
-    assert keep[210, 200] > 0.9                     # the cheek is kept
-    assert keep[150, 200] > 0.9                     # the eye line is kept
-    assert keep[300, 200] > 0.9                     # far from the head nothing is hidden
-    assert head.hair_keep_mask(img, pose, 0.0, 0.5).min() == 1.0                        # amount 0: nothing hidden
-
-
-def test_hair_mask_is_harmless_without_a_measurable_face():
-    img = _face_picture()
-    assert head.hair_keep_mask(img, Pose(5, 5, 60, 0), 1.0, 0.5).min() == 1.0         # the skin cannot be measured at the picture's edge: keep everything
 
 
 def test_shadow_and_blend_only_touch_the_face():
@@ -136,22 +121,6 @@ def test_shadow_and_blend_only_touch_the_face():
     assert (same == sprite).all()
 
 
-def test_hide_hair_bakes_a_mask_and_the_render_uses_it(prep, media, tmp_path, monkeypatch):
-    from evp.engine import render_frame
-    monkeypatch.setattr(head, "FaceTracker", lambda *a, **k: Trk())
-    png = media["dir"] / "dot2.png"
-    Image.fromarray(np.dstack([np.full((60, 60, 3), 200, np.uint8), np.full((60, 60), 255, np.uint8)])).save(png)
-    ops = [{"id": "k", "type": "background_removal", "start": 0, "parameters": {"mode": "chroma"}},
-           {"id": "r", "type": "background_replacement", "start": 0, "parameters": {"color": "#303030"}, "depends_on": ["k"]},
-           {"id": "o", "type": "layer", "start": 0, "depends_on": ["r"],
-            "parameters": {"asset_id": "obj", "key": False, "scale": 0.1, "order": "front", "follow_head": True, "follow_at": 0.0, "follow_smooth": 0.0,
-                           "hide_hair": 1.0, "head_shadow": 0.5, "hairline_blend": 0.5}}]
-    p = prep(bp(ops=ops, assets=[{"id": "obj", "type": "image", "path": str(png)}]))
-    assert p.plan, [e.message for e in p.report.errors]
-    png_bytes = render_frame(p.plan, media["video"], 0.5, None, str(tmp_path))
-    assert Image.open(io.BytesIO(png_bytes)).size[0] > 0
-    assert list((tmp_path / "head").glob("*_hide.mkv"))                               # the mask was baked next to the object
-    assert p.plan.head_layers["o"].hide_path
 
 
 # ---------------------------------------------------------------- 3D head pose and views for different head turns

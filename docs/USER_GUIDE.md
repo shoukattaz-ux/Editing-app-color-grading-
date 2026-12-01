@@ -377,8 +377,8 @@ A second object can **stay on the main subject's head** as the person moves.
 
 What it does, honestly:
 - The object follows the head's position, size (coming closer / going away) and tilt, and is anchored to the **middle of the skull**, so it does not slide when the head turns. A flat picture itself does **not** turn with the head: for that, give it **views** (below).
-- Press **Make it look natural** for a wig: it hides the person's own hair round the object, adds a soft shadow on the forehead and softens the hairline. Each part has its own slider (*Hide own hair*, *…down the sides*, *Forehead shadow*, *Soft hairline*).
-- The hair is found **by colour**, not by an AI model: what is not skin-coloured, in the zone of the head top and the sides of the face, is treated as hair and cut away so the background shows. It works best when the hair is clearly darker than the skin. Blond or light hair, or a strong coloured light on the face, can fool it. Hair hanging below *…down the sides* stays, so choose a wig that is at least as long as the real hair, or raise that slider.
+- Press **Make it look natural** for a wig: it adds a soft shadow on the forehead and softens the hairline. Each part has its own slider (*Forehead shadow*, *Soft hairline*).
+- The app does **not** hide the person's own hair. If the real hair sticks out beyond the wig, use a wig that is at least as big as the real hair, or a hat / headband.
 - The shadow and the soft hairline only touch the face, nothing on the background.
 - The object's x / y / size / rotation keyframes are ignored while it follows the head (opacity keyframes still work). If several faces are visible, the largest one is followed. If no face is found where you fixed the object, it stays where it is.
 - The head is tracked once and kept in the project's cache, so the preview and the export agree.
@@ -392,4 +392,4 @@ The app estimates how far the head is **turned left / right** (and nodding) from
 3. All views must be rendered from the **same camera, centred on the head, in the same picture size**, with a transparent background (key off).
 4. The app shows the view nearest to the head's turn, and fades between the two nearest. The turn is measured **relative to the moment where you fixed the object**, so fix it while the person faces the camera.
 
-Limits: from a single camera the turn is only an estimate, beyond about 70 degrees it is not reliable, the picture is held at its outermost view, and hair-hiding, forehead shadow and soft hairline are made for a head that faces the camera.
+Limits: from a single camera the turn is only an estimate, beyond about 70 degrees it is not reliable, the picture is held at its outermost view, and the forehead shadow and soft hairline are made for a head that faces the camera.

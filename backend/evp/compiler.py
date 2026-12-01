@@ -810,13 +810,6 @@ def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | N
             for gop in (plan.grade_for.get(r.id, []) if r else []):     # Color Gradings set to 'subject only' / 'background only'
                 if gop.params.get("apply_to") == "subject": fg = grade_part(fg, gop)
                 elif gop.params.get("apply_to") == "background": bgs = grade_part(bgs, gop)
-            for ly in (plan.layers_for.get(r.id, []) if r else []):      # a wig that follows the head hides the person's own hair under and round it
-                hr = plan.head_layers.get(ly.id)
-                if hr is not None and hr.hide_path:
-                    keep = g.add([cached_stream(hr.hide_path, hr, "start_mode=add:stop_mode=add:color=white")], f"scale={W}:{H},format=gray")
-                    fa, fb = splitn(fg, 2)
-                    a2 = g.add([g.add([fa], "alphaextract"), keep], "blend=all_mode=multiply,format=gray")
-                    fg = g.add([fb, a2], "alphamerge,format=rgba")
             behind, front = [], []                                       # second objects: each is keyed, placed, then laid behind or in front of the main subject
             for ly in (plan.layers_for.get(r.id, []) if r else []):
                 ls = layer_stream(ly)

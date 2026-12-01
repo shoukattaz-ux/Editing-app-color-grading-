@@ -83,7 +83,7 @@ const serveDist = () => { const types = { ".html": "text/html", ".js": "text/jav
     check(await page.locator(".followhead .issue.warning").count() === 1, "the card warns that the x keyframes are ignored while following");
     await page.click(".followhead button:has-text(\"Make it look natural\")"); await page.waitForTimeout(3500);
     lay = (await ops()).find(o => o.type === "layer");
-    check(lay.parameters.hide_hair > 0 && lay.parameters.head_shadow > 0 && lay.parameters.hairline_blend > 0, "'Make it look natural' sets hide hair, forehead shadow and soft hairline", JSON.stringify(lay.parameters));
+    check(lay.parameters.head_shadow > 0 && lay.parameters.hairline_blend > 0, "'Make it look natural' sets the forehead shadow and soft hairline", JSON.stringify(lay.parameters));
     check(await page.locator(".viewslist").count() === 1 && await page.locator(".viewslist >> text=Add a view picture").count() === 1, "the card offers views for head turns while following");
     await page.click(".followhead >> text=Stop following"); await page.waitForTimeout(2500);
     lay = (await ops()).find(o => o.type === "layer");
