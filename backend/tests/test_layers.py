@@ -260,3 +260,13 @@ def test_keyframes_on_an_object_are_accepted_by_the_validator(prep, media, objec
     op = layer(scale=0.5); op["keyframes"] = {"x": [{"time": 0, "value": 0}, {"time": 1, "value": 0.2}]}
     p = prep(bp(ops=[KEY, BG, op], assets=[{"id": "obj", "type": "image", "path": objects["png"]}]))
     assert p.plan and not p.report.errors
+
+
+def test_grades_for_different_parts_do_not_warn_about_stacking(prep, media, objects):
+    ly = layer(scale=0.5)
+    ops = [KEY, BG, ly, grade("a", apply_to="subject"), grade("b", apply_to="background"), grade("c", layer_id="o")]
+    p = prep(bp(ops=ops, assets=[{"id": "obj", "type": "image", "path": objects["png"]}]))
+    assert not [w for w in p.report.warnings if w.code == "OVERLAP_STACKED"]
+    ops2 = [KEY, BG, ly, grade("a", apply_to="subject"), grade("b", apply_to="subject")]                  # two grades for the SAME part really do stack
+    p2 = prep(bp(ops=ops2, assets=[{"id": "obj", "type": "image", "path": objects["png"]}]))
+    assert [w for w in p2.report.warnings if w.code == "OVERLAP_STACKED"]

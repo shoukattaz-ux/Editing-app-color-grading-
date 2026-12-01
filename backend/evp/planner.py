@@ -210,11 +210,13 @@ def build_plan(bp: Blueprint, video: VideoInfo, rep: Report) -> Plan | None:
         for b in keyers[i + 1:]:
             if _overlap(a, b):
                 rep.warn("OVERLAP_STACKED", f"Keying operations '{a.id}' and '{b.id}' overlap; they are applied one after another (second keys the result of the first)", a.id)
+    def _target(o: Operation) -> str:                              # a grade for the subject, the background or one object does not stack with a grade for another part
+        return (f"layer:{o.params.get('layer_id')}" if o.params.get("layer_id") else o.params.get("apply_to", "both")) if o.type == "color_grading" else ""
     for t in ("color_grading", "video_enhancement", "studio_look"):
         same = [o for o in ops if o.type == t]
         for i, a in enumerate(same):
             for b in same[i + 1:]:
-                if _overlap(a, b):
+                if _overlap(a, b) and _target(a) == _target(b):
                     rep.warn("OVERLAP_STACKED", f"{t} operations '{a.id}' and '{b.id}' overlap; their effects are cumulative", a.id)
     for o in ops:
         if o.type == "background_replacement" and o.params.get("asset_id") and o.params["fit"] == "cover":
