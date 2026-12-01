@@ -20,7 +20,7 @@ STAGE_FINISH = 50       # sharpen
 STAGE_OVERLAY = 60      # text
 STAGE_AUDIO = 70
 
-TRACKS = {"video": "Video", "background": "Background", "effects": "Effects",
+TRACKS = {"video": "Video", "background": "Background", "layers": "Objects", "effects": "Effects",
           "overlay": "Overlay", "audio": "Audio"}
 
 
@@ -206,6 +206,27 @@ _reg(OpSpec("background_replacement", "Background Replacement", "Compositing", S
              "contact_shadow": Param(N, 0.0, 0.0, 1.0, desc="Contact shadow: a tight dark blob under the feet, made from the lowest slice of the subject, so it follows every step. 0 = off."),
              "contact_height": Param(N, 0.03, 0.005, 0.2, desc="[contact shadow] How tall a slice of the subject (above the floor line) makes the shadow, as a fraction of the frame height."),
              "contact_blur": Param(N, 10.0, 1.0, 60.0, unit="px at 1080p", desc="[contact shadow] Softness; wider and softer for a diffuse light, tighter for a hard one.")}))
+_reg(OpSpec("layer", "Second Object", "Compositing", STAGE_COMPOSITE, "layers",
+            "A SECOND OBJECT in the scene: a video or a picture shot on a green screen (a dinosaur, a prop, another person). The app removes its green screen itself, "
+            "then places it in the scene (position, size, rotation, flip, opacity) behind or in front of the main subject. It needs a background replacement, and "
+            "it can have its own colour grade (a Color Grading set to 'apply to' this object). A video loops; a picture stays still.",
+            {"asset_id": Param(A, None, asset_types=("image", "video"), required=True, desc="The object's video or picture (shot on a green screen). Import it in the Media bin."),
+             "key": Param(B, True, desc="Remove the screen colour. Turn it off for a picture that has no screen to remove."),
+             "key_color": Param(C, "#00ff00", desc="The screen colour to remove: '#rrggbb', 'green' or 'blue'."),
+             "similarity": Param(N, 0.12, 0.01, 1.0, desc="How close a pixel must be to the screen colour to become transparent."),
+             "blend": Param(N, 0.08, 0.0, 1.0, desc="Soft transition between removed and kept pixels."),
+             "spill_suppression": Param(B, True, desc="Remove the green / blue colour cast from the object's edges."),
+             "spill_strength": Param(N, 0.5, 0.0, 1.0, desc="Despill strength."),
+             "edge_erode": Param(I, 0, 0, 10, unit="px", desc="Shrink the cut-out to remove a fringe."),
+             "edge_feather": Param(N, 0.0, 0.0, 20.0, unit="px", desc="Soften the edge of the cut-out."),
+             "x": Param(N, 0.0, -1.5, 1.5, desc="Move the object sideways (fraction of the frame width; 0 = centred)."),
+             "y": Param(N, 0.0, -1.5, 1.5, desc="Move the object up (-) or down (+) (fraction of the frame height)."),
+             "scale": Param(N, 0.5, 0.02, 4.0, desc="Size of the object (1 = it fits the whole frame)."),
+             "rotation": Param(N, 0.0, -180.0, 180.0, unit="deg", desc="Rotate the object (clockwise)."),
+             "flip": Param(B, False, desc="Mirror the object left to right."),
+             "anchor": Param(E, "bottom", enum=("bottom", "center"), desc="The point x and y are measured from: 'bottom' puts the object's feet on the bottom of the frame, 'center' centres it."),
+             "opacity": Param(N, 1.0, 0.0, 1.0, desc="Transparency of the object (1 = solid)."),
+             "order": Param(E, "behind", enum=("behind", "front"), desc="behind = between the background and the main subject; front = in front of the main subject.")}))
 _reg(OpSpec("color_grading", "Color Grading", "Color", STAGE_GRADE, "effects",
             "Exposure, contrast, tone, white balance, saturation, LGG, RGB curves, LUT, presets.", {"amount": _AMOUNT_FX, **_COLOR_PARAMS}))
 _reg(OpSpec("studio_look", "Studio Look", "Color", STAGE_LOOK, "effects",

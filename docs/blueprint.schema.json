@@ -176,6 +176,7 @@
               "matte_mask",
               "background_removal",
               "background_replacement",
+              "layer",
               "color_grading",
               "studio_look",
               "video_enhancement",
@@ -812,6 +813,141 @@
                     }
                   },
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "layer"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "asset_id": {
+                      "description": "The object's video or picture (shot on a green screen). Import it in the Media bin.",
+                      "type": "string"
+                    },
+                    "key": {
+                      "description": "Remove the screen colour. Turn it off for a picture that has no screen to remove.",
+                      "type": "boolean",
+                      "default": true
+                    },
+                    "key_color": {
+                      "description": "The screen colour to remove: '#rrggbb', 'green' or 'blue'.",
+                      "type": "string",
+                      "pattern": "^(#?[0-9a-fA-F]{6}|green|blue|black|white|red|gray|grey)$",
+                      "default": "#00ff00"
+                    },
+                    "similarity": {
+                      "description": "How close a pixel must be to the screen colour to become transparent.",
+                      "type": "number",
+                      "minimum": 0.01,
+                      "maximum": 1.0,
+                      "default": 0.12
+                    },
+                    "blend": {
+                      "description": "Soft transition between removed and kept pixels.",
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0,
+                      "default": 0.08
+                    },
+                    "spill_suppression": {
+                      "description": "Remove the green / blue colour cast from the object's edges.",
+                      "type": "boolean",
+                      "default": true
+                    },
+                    "spill_strength": {
+                      "description": "Despill strength.",
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0,
+                      "default": 0.5
+                    },
+                    "edge_erode": {
+                      "description": "Shrink the cut-out to remove a fringe.",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10,
+                      "default": 0
+                    },
+                    "edge_feather": {
+                      "description": "Soften the edge of the cut-out.",
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 20.0,
+                      "default": 0.0
+                    },
+                    "x": {
+                      "description": "Move the object sideways (fraction of the frame width; 0 = centred).",
+                      "type": "number",
+                      "minimum": -1.5,
+                      "maximum": 1.5,
+                      "default": 0.0
+                    },
+                    "y": {
+                      "description": "Move the object up (-) or down (+) (fraction of the frame height).",
+                      "type": "number",
+                      "minimum": -1.5,
+                      "maximum": 1.5,
+                      "default": 0.0
+                    },
+                    "scale": {
+                      "description": "Size of the object (1 = it fits the whole frame).",
+                      "type": "number",
+                      "minimum": 0.02,
+                      "maximum": 4.0,
+                      "default": 0.5
+                    },
+                    "rotation": {
+                      "description": "Rotate the object (clockwise).",
+                      "type": "number",
+                      "minimum": -180.0,
+                      "maximum": 180.0,
+                      "default": 0.0
+                    },
+                    "flip": {
+                      "description": "Mirror the object left to right.",
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "anchor": {
+                      "description": "The point x and y are measured from: 'bottom' puts the object's feet on the bottom of the frame, 'center' centres it.",
+                      "type": "string",
+                      "enum": [
+                        "bottom",
+                        "center"
+                      ],
+                      "default": "bottom"
+                    },
+                    "opacity": {
+                      "description": "Transparency of the object (1 = solid).",
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0,
+                      "default": 1.0
+                    },
+                    "order": {
+                      "description": "behind = between the background and the main subject; front = in front of the main subject.",
+                      "type": "string",
+                      "enum": [
+                        "behind",
+                        "front"
+                      ],
+                      "default": "behind"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "asset_id"
+                  ]
                 }
               }
             }

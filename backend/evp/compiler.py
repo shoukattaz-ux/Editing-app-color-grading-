@@ -645,6 +645,53 @@ def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | N
         rch = g.add([rc], f"extractplanes=r,{up(1 + 2 * k)}")
         return g.add([g.add([gch, bch, rch], "mergeplanes=0x001020:gbrp")], cs.rgb_to_yuv())
 
+    def layer_stream(L: Operation) -> str:
+        """a SECOND OBJECT as a W x H transparent rgba layer: the asset (a video that loops, or a still picture) keyed by its own screen colour, then placed
+        (size, rotation, flip, position, opacity). It starts at the layer's own start; before that the layer is empty (transparent)."""
+        p = L.params
+        idx = asset_idx(p["asset_id"])
+        n0 = max(0, seek_f - L.start_frame)                                  # this render starts n0 frames after the object's own start: skip them
+        gap = max(0, L.start_frame - seek_f)                                 # ... or the object starts gap frames after this render starts: transparent until then
+        base = f"fps={fps:g},setpts=N" + (f",trim=start_frame={n0},setpts=N" if n0 else "")
+        # the object fits the frame (contain) at scale 1; scale multiplies that
+        fit = f"min({W}/iw,{H}/ih)"
+        k = max(0.02, float(p["scale"]))
+        kf = L.keyframes
+        zoom_anim = "scale" in kf
+        size = f"scale=w='trunc(iw*{fit}*{1.0 if zoom_anim else k}/2)*2':h='trunc(ih*{fit}*{1.0 if zoom_anim else k}/2)*2':flags=lanczos"
+        chain = [base, size, "format=gbrp"]
+        if p["key"]:
+            chain += [cs.rgb_to_yuv("yuva444p"), f"chromakey=color={hex0x(p['key_color'])}:similarity={p['similarity']:.4f}:blend={p['blend']:.4f}"]
+            dom = _dominant(p["key_color"])
+            if p["spill_suppression"] and dom: chain.append(f"despill=type={dom}:mix={p['spill_strength']:.3f}:expand=0")
+            chain.append(cs.yuv_to_rgb("rgba"))
+        else:
+            chain.append("format=rgba")
+        if p["flip"]: chain.append("hflip")
+        a = g.add([f"{idx}:v"], ",".join(chain))
+        if p["key"] and (p["edge_erode"] or p["edge_feather"] > 0):
+            a1, a2 = g.split(a)
+            m = "alphaextract" + ",erosion=coordinates=255" * p["edge_erode"] + (f",gblur=sigma={p['edge_feather']:.3f}" if p["edge_feather"] > 0 else "")
+            a = g.add([a1, g.add([a2], m)], "alphamerge,format=rgba")
+        if float(p["opacity"]) < 1.0 or "opacity" in kf:
+            oe = f"({to_expr(kf['opacity'], L.start)})" if "opacity" in kf else f"{float(p['opacity']):.4f}"
+            a = g.add([a], f"format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*{oe}'" if "opacity" in kf else f"format=rgba,colorchannelmixer=aa={float(p['opacity']):.4f}")
+        if zoom_anim:
+            zx = to_expr(kf["scale"], L.start)
+            a = g.add([a], f"scale=w='trunc(iw*({zx})/2)*2':h='trunc(ih*({zx})/2)*2':eval=frame")
+        rot_anim = "rotation" in kf
+        if rot_anim or abs(float(p["rotation"])) > 1e-6:
+            re = f"({to_expr(kf['rotation'], L.start)})" if rot_anim else f"{float(p['rotation']):.4f}"
+            a = g.add([a], f"rotate=a='({re})*PI/180':c=none:ow='rotw(({re})*PI/180)':oh='roth(({re})*PI/180)'" + ("" if rot_anim else ""))
+        ox = f"({to_expr(kf['x'], L.start)})" if "x" in kf else f"{float(p['x']):.5f}"
+        oy = f"({to_expr(kf['y'], L.start)})" if "y" in kf else f"{float(p['y']):.5f}"
+        per_frame = any(n in kf for n in ("x", "y", "scale", "rotation"))
+        canvas = g.add([], f"color=c=black@0.0:s={W}x{H}:r={fps:g},format=rgba{shift}")
+        ypos = f"H-h+{oy}*H" if p["anchor"] == "bottom" else f"(H-h)/2+{oy}*H"
+        placed = g.add([canvas, a], f"overlay={'eval=frame:' if per_frame else ''}x='(W-w)/2+{ox}*W':y='{ypos}':shortest=1:format=auto,format=rgba")
+        if gap: placed = g.add([placed], f"tpad=start={gap}:start_mode=add:color=black@0")
+        return placed
+
     def place_subject(fg: str, p: dict) -> str:
         """resize / move the keyed subject on a transparent canvas (so everything after it - integration, shadow - lines up with the result)"""
         sw, sh_ = max(2, int(W * p["subject_scale"]) // 2 * 2), max(2, int(H * p["subject_scale"]) // 2 * 2)
@@ -745,7 +792,14 @@ def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | N
             if moved: fg = place_subject(fg, rp)
             for gop in (plan.grade_for.get(r.id, []) if r else []):     # Color Gradings set to 'subject only' / 'background only'
                 if gop.params.get("apply_to") == "subject": fg = grade_part(fg, gop)
-                else: bgs = grade_part(bgs, gop)
+                elif gop.params.get("apply_to") == "background": bgs = grade_part(bgs, gop)
+            behind, front = [], []                                       # second objects: each is keyed, placed, then laid behind or in front of the main subject
+            for ly in (plan.layers_for.get(r.id, []) if r else []):
+                ls = layer_stream(ly)
+                en = enable(ly)
+                (behind if ly.params["order"] == "behind" else front).append((ls, en))
+            for ls, en in behind:
+                bgs = g.add([bgs, ls], "overlay=shortest=1:format=auto" + (f":enable='{en}'" if en else "") + ",format=rgba")
             sh = rfl = ctl = None
             fl = floor_for(r)
             want = [n for n, on in (("shadow", shadow), ("reflect", bool(fl) and rp["reflection"] > 0), ("contact", bool(fl) and rp["contact_shadow"] > 0)) if on]
@@ -764,7 +818,10 @@ def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | N
                     bgs = g.add([bgs], f"{cs.rgb_to_yuv()},noise=alls={look['background_grain'] * 14:.2f}:allf=t+u,{cs.yuv_to_rgb('rgba')}")
             for layer in (rfl, sh, ctl):                                 # reflection under the cast shadow under the contact shadow, all under the subject
                 if layer: bgs = g.add([bgs, layer], "overlay=shortest=1:format=auto,format=rgba")
-            return g.add([bgs, fg], f"overlay=shortest=1:format=auto,{cs.rgb_to_yuv()}")
+            res = g.add([bgs, fg], "overlay=shortest=1:format=auto,format=rgba")
+            for ls, en in front:
+                res = g.add([res, ls], "overlay=shortest=1:format=auto" + (f":enable='{en}'" if en else "") + ",format=rgba")
+            return g.add([res], cs.rgb_to_yuv())
         amt = min(1.0, float(k.params.get("amount", 1.0)))
         if amt >= 0.9995: return ranged_block(cur, rng, build)
         if amt <= 0.0005: return cur                                 # master Amount 0 %: the removal is mixed out completely, the original footage stays
@@ -979,6 +1036,8 @@ def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | N
                 cur = composite(cur, op, None)
         elif t == "matte_mask":
             continue                                                      # applied inside the keyer's matte (make_keyed), not a stage of its own
+        elif t == "layer":
+            continue                                                      # placed inside the background replacement's composite
         elif t == "background_replacement":
             cur = composite(cur, next(o for o in plan.steps if o.id == plan.alpha_source[op.id]), op)
         elif t == "smart_hdr":

@@ -30,6 +30,7 @@ class Plan:
     enhance: dict = field(default_factory=dict)                   # color_grading id -> the measured shot for auto_enhance (filled by the engine)
     floor: dict = field(default_factory=dict)                     # replacement id -> {"y": floor line (fraction of the frame height), "cut": subject touches the frame bottom} (filled by the engine)
     masks: dict[str, list] = field(default_factory=dict)          # keyer id -> the garbage / keep masks that correct its matte
+    layers_for: dict[str, list] = field(default_factory=dict)     # replacement id -> the second objects (layers) placed in its scene
 
     def restore_ops(self) -> list[Operation]:
         return [o for o in self.steps if o.type == "face_restoration"]
@@ -119,6 +120,16 @@ def build_plan(bp: Blueprint, video: VideoInfo, rep: Report) -> Plan | None:
             plan.grade_for.setdefault(r.id, []).append(cg)
         if not any(r.start_frame <= cg.start_frame and r.end_frame >= cg.end_frame for r in reps):
             rep.warn("GRADE_RANGE_DIFFERS", f"'{cg.id}': the {cg.params['apply_to']} is only graded where the background replacement runs", cg.id)
+
+    # --- second objects (layers): placed inside the scene of the background replacement they overlap
+    for ly in (o for o in ops if o.type == "layer"):
+        reps = [r for r in ops if r.type == "background_replacement" and _overlap(r, ly)]
+        if not reps:
+            rep.warn("LAYER_NEEDS_BACKGROUND", f"'{ly.id}': a second object is placed in the scene of a background replacement, and none runs at this time, so the object is not shown.", ly.id)
+            continue
+        for r in reps: plan.layers_for.setdefault(r.id, []).append(ly)
+        if not any(r.start_frame <= ly.start_frame and r.end_frame >= ly.end_frame for r in reps):
+            rep.warn("LAYER_RANGE_DIFFERS", f"'{ly.id}' is only shown where the background replacement runs", ly.id)
 
     # --- studio looks: bind to the background replacement they integrate the subject into (if any)
     for lk in (o for o in ops if o.type == "studio_look"):

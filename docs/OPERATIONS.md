@@ -111,6 +111,32 @@ Timeline track: **background**
 | `contact_height` | number | `0.03` | 0.005 … 0.2 | [contact shadow] How tall a slice of the subject (above the floor line) makes the shadow, as a fraction of the frame height. |
 | `contact_blur` | number | `10.0` | 1.0 … 60.0 px at 1080p | [contact shadow] Softness; wider and softer for a diffuse light, tighter for a hard one. |
 
+## `layer` — Second Object
+
+A SECOND OBJECT in the scene: a video or a picture shot on a green screen (a dinosaur, a prop, another person). The app removes its green screen itself, then places it in the scene (position, size, rotation, flip, opacity) behind or in front of the main subject. It needs a background replacement, and it can have its own colour grade (a Color Grading set to 'apply to' this object). A video loops; a picture stays still.
+
+Timeline track: **layers**
+
+| parameter | type | default | range / values | description |
+|---|---|---|---|---|
+| `asset_id` | asset (required) |  |  | The object's video or picture (shot on a green screen). Import it in the Media bin. |
+| `key` | boolean | `True` |  | Remove the screen colour. Turn it off for a picture that has no screen to remove. |
+| `key_color` | color | `#00ff00` |  | The screen colour to remove: '#rrggbb', 'green' or 'blue'. |
+| `similarity` | number | `0.12` | 0.01 … 1.0 | How close a pixel must be to the screen colour to become transparent. |
+| `blend` | number | `0.08` | 0.0 … 1.0 | Soft transition between removed and kept pixels. |
+| `spill_suppression` | boolean | `True` |  | Remove the green / blue colour cast from the object's edges. |
+| `spill_strength` | number | `0.5` | 0.0 … 1.0 | Despill strength. |
+| `edge_erode` | integer | `0` | 0 … 10 px | Shrink the cut-out to remove a fringe. |
+| `edge_feather` | number | `0.0` | 0.0 … 20.0 px | Soften the edge of the cut-out. |
+| `x` | number | `0.0` | -1.5 … 1.5 | Move the object sideways (fraction of the frame width; 0 = centred). |
+| `y` | number | `0.0` | -1.5 … 1.5 | Move the object up (-) or down (+) (fraction of the frame height). |
+| `scale` | number | `0.5` | 0.02 … 4.0 | Size of the object (1 = it fits the whole frame). |
+| `rotation` | number | `0.0` | -180.0 … 180.0 deg | Rotate the object (clockwise). |
+| `flip` | boolean | `False` |  | Mirror the object left to right. |
+| `anchor` | enum | `bottom` | bottom, center | The point x and y are measured from: 'bottom' puts the object's feet on the bottom of the frame, 'center' centres it. |
+| `opacity` | number | `1.0` | 0.0 … 1.0 | Transparency of the object (1 = solid). |
+| `order` | enum | `behind` | behind, front | behind = between the background and the main subject; front = in front of the main subject. |
+
 ## `color_grading` — Color Grading
 
 Exposure, contrast, tone, white balance, saturation, LGG, RGB curves, LUT, presets.
