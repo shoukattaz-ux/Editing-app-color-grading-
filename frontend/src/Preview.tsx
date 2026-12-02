@@ -154,7 +154,7 @@ export function Preview({ api, bp, video, layout, t, setT, mode, setMode, proxyU
         {qcOn && qcZoom > 0 && <Loupe before={edited.url} after={view.url} zoom={qcZoom} labels={["NORMAL", qc === "alpha" ? "MATTE" : qc === "edge" ? "EDGE BAND" : "ON " + qc.toUpperCase()]} />}
         {playable && src && <video ref={videoRef} key={src} src={src} className="media" playsInline preload="auto" crossOrigin="anonymous" onLoadedMetadata={e => { (e.target as HTMLVideoElement).currentTime = mediaTime(t); }} />}
         {mode === "original" && original && !original.url && <div className="media ph">Joining the clips for the Original view…</div>}
-        {mode === "edited" && !playable && !qcOn && edited.quick && edited.url && <span className="draft-tag fast-tag" title="A fast, smaller frame while you drag. The exact frame follows when you stop.">FAST PREVIEW · sharpens when you stop</span>}
+        {mode === "edited" && !playable && !qcOn && edited.quick && edited.url && <span className="fast-tag" title="A fast, smaller frame while you drag. The exact frame follows when you stop.">FAST PREVIEW · sharpens when you stop</span>}
         {mode === "edited" && !playable && !qcOn && edited.draft && edited.url && <span className="draft-tag" title="Fast draft: processed at preview size. Switch Draft off for exact full quality.">DRAFT</span>}
         {mode === "edited" && !playable && !qcOn && (edited.url ? <img className="media" src={edited.url} alt="Edited frame" /> : <div className="media ph">{edited.err ? <span className="err-text">{edited.err}</span> : "Rendering frame…"}</div>)}
         {mode === "compare" && !qcOn && loupe > 0 && <Loupe before={orig.url} after={edited.url} zoom={loupe} />}
