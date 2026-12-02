@@ -218,7 +218,7 @@ def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | N
         frame - padding and throwing away all earlier frames instead made a live frame at minute 1 process ~1800 extra frames."""
         off = seek_f - ref.start_frame
         if 0 < off < ref.frames:
-            inputs.append(["-ss", f"{(off - 0.5) / fps:.6f}", "-i", path])
+            inputs.append(["-ss", f"{(off - 0.25) / fps:.6f}", "-i", path])           # a quarter frame before frame `off`: at exactly half a frame the rounding of the fps filter DROPPED one frame (the last one of the clip lost its effect)
             return g.add([f"{len(inputs)}:v"], f"fps={fps:g},setpts=N,tpad=stop={pad_after(ref) + 2}:{pad},setpts=N+{seek_f}")
         inputs.append(["-i", path])
         if off <= 0:                                  # the render starts at or before the file: pad only the gap in between (often none)

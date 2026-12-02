@@ -232,3 +232,44 @@ def test_hair_not_joined_to_the_top_of_the_head_is_dropped():
     assert out[70, 88] == 0
     top2 = np.zeros((100, 100), np.float32); top2[60:80, 80:95] = 1.0                 # hair-like blob only below the face centre line, joined to nothing above it
     assert hair.hanging_hair(top2, low * 0, above_y=45).max() == 0
+
+
+def test_every_frame_of_every_part_of_a_clip_is_coloured(prep, media, tmp_path, monkeypatch):
+    """regression: a part of an export that starts in the middle of a clip seeks into the cached layer. Seeking half a frame early made FFmpeg's rounding drop a frame, so
+    the LAST frame of the clip came out without the effect (a one-frame flash of the old hair colour) and the layer ran a frame ahead of the picture"""
+    import subprocess
+    from evp.compiler import compile_plan, RenderOptions
+    monkeypatch.setattr(hair, "Segmenter", lambda: fake_segmenter())
+    monkeypatch.setattr(hair, "FaceTracker", Trk)
+    monkeypatch.setattr(hair, "LOW", 0.0)
+    monkeypatch.setattr("evp.ml.models.is_installed", lambda n: True)
+    from evp.media import ffmpeg_bin
+    video = str(tmp_path / "gs24.mp4")                                                     # 24 fps: its frame times (41.667 ms) are not whole milliseconds, which is what made the rounding tie
+    subprocess.run([ffmpeg_bin(), "-y", "-loglevel", "error", "-i", str(media["video"]), "-vf", "fps=24", "-an", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "12", video], check=True)
+    media = {**media, "video": video}
+    p = prep(op_blueprint(media, color="#ff0000", lighten=0.0, edge=0.0), video)
+    assert p.plan, [e.message for e in p.report.errors]
+    from evp.engine import ensure_mattes
+    ensure_mattes(p.plan, media["video"], str(tmp_path))
+    fps = p.plan.blueprint.output.fps
+    src = cv2.VideoCapture(str(media["video"])); source = []
+    while True:
+        ok, im = src.read()
+        if not ok: break
+        source.append(im)
+    total = p.plan.total_frames
+    for t0, t1 in ((0.0, total / fps), (0.0, 1.0), (1.0, total / fps), (2.0, total / fps), (0.5, 1.4), (1.5, total / fps)):
+        out = str(tmp_path / f"seg_{t0}_{t1}.mp4")
+        c = compile_plan(p.plan, media["video"], out, RenderOptions(t_start=t0, t_end=t1, audio=False, crf=14), str(tmp_path))
+        r = subprocess.run(list(c.args), capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr[-300:]
+        cap = cv2.VideoCapture(out); frames = []
+        while True:
+            ok, im = cap.read()
+            if not ok: break
+            frames.append(im)
+        f0 = round(t0 * fps)
+        assert len(frames) == round(t1 * fps) - f0, (t0, t1, len(frames))
+        for j, im in enumerate(frames):
+            changed = int((np.abs(im[:50].astype(int) - source[f0 + j][:50].astype(int)).sum(axis=2) > 90).sum())
+            assert changed > 200, f"frame {f0 + j} of the part {t0}-{t1}s has no hair colour ({changed} changed pixels)"
