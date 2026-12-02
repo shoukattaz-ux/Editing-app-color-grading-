@@ -35,9 +35,13 @@ function Editor({ api }: { api: Api }) {
   const srcFps = project?.video?.fps ?? 30;
   // the length of every video in the project's media, so clips of other videos on the Video track are trimmed within their own file
   const [mediaDur, setMediaDur] = useState<Record<string, number>>({});
+  // AUTO STUDIO LOOK: every edit that changes the backgrounds or the footage also keeps one Studio Look per background (in the same undo step)
+  const [autoLook, setAutoLookRaw] = useState(() => { try { return localStorage.getItem("evp.autoLook") !== "0"; } catch { return true; } });
+  const autoRef = useRef<{ on: boolean; spec: Schema["operations"][string] | null; photo: boolean; dur: (b: Blueprint) => number; fps: number }>({ on: true, spec: null, photo: false, dur: () => 0, fps: 30 });
   const durs: m.Durations = useMemo(() => ({ main: project?.video?.duration ?? 0,
     of: Object.fromEntries(bp.assets.filter(a => a.type === "video" && mediaDur[a.path] !== undefined).map(a => [a.id, mediaDur[a.path]])) }), [bp.assets, mediaDur, project?.video?.duration]);
   const tl = useMemo(() => m.layoutClips(bp, durs, m.gridFps(bp, srcFps)), [bp, durs, srcFps]);
+  autoRef.current = { on: autoLook, spec: schema?.operations["studio_look"] ?? null, photo: !!project?.photo, fps: m.gridFps(bp, srcFps), dur: b => m.layoutClips(b, durs, m.gridFps(b, srcFps)).duration };
   const [sel, setSelRaw] = useState<string | null>(null);
   const [selClip, setSelClipRaw] = useState<string | null>(null);
   const setSel = useCallback((id: string | null) => { setSelRaw(id); if (id) setSelClipRaw(null); }, []);
@@ -82,7 +86,14 @@ function Editor({ api }: { api: Api }) {
     const id = ++toastId.current; setToasts(t => [...t, { id, msg, kind }]); setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), kind === "err" ? 7000 : 3000);
   }, []);
   // any edit shows its result: the preview leaves "Original" (the untouched source) for "Edited", so a new effect is never invisible
-  const edit = useCallback((fn: (b: Blueprint) => Blueprint, key?: string) => { setHist(h => m.commit(h, fn(h.present), key)); setMode(md => (md === "original" ? "edited" : md)); }, []);
+  const edit = useCallback((fn: (b: Blueprint) => Blueprint, key?: string) => {
+    setHist(h => {
+      let nb = fn(h.present); const a = autoRef.current;
+      if (a.on && a.spec && !a.photo && nb !== h.present) nb = m.syncAutoLooks(nb, h.present, a.spec, a.dur(nb), a.dur(h.present), a.fps);
+      return m.commit(h, nb, key);
+    });
+    setMode(md => (md === "original" ? "edited" : md));
+  }, []);
   // undo / redo: one place for the buttons above the timeline, the toolbar and Ctrl+Z / Ctrl+Y; says what it undid
   const histRef = useRef(hist); histRef.current = hist;
   const schemaRef = useRef(schema); schemaRef.current = schema;
@@ -356,6 +367,18 @@ function Editor({ api }: { api: Api }) {
     setTimeout(() => first && setSel(first), 0);
     toast(ranges ? `Green screen removed from ${plural(want.length, "part")} of the track. Fine-tune it in the card on the right.` : "Green screen removed from every clip, including clips you add later. Add backgrounds on the Background track.");
   };
+  /** switch the auto studio look on or off (remembered); switching it on makes the looks for the backgrounds that are already there */
+  const setAutoLook = (on: boolean) => {
+    setAutoLookRaw(on); try { localStorage.setItem("evp.autoLook", on ? "1" : "0"); } catch { /* ignore */ }
+    const spec = schema?.operations["studio_look"];
+    if (on && spec && !project?.photo) {
+      const before = bp.operations.filter(o => o.type === "studio_look").length;
+      const nb = m.syncAutoLooks(bp, null, spec, tl.duration, tl.duration, tl.fps);
+      const added = nb.operations.filter(o => o.type === "studio_look").length - before;
+      if (nb !== bp) edit(() => nb);
+      toast(added > 0 ? `Auto Studio Look is on: ${plural(added, "background")} now light${added === 1 ? "s" : ""} the footage above ${added === 1 ? "it" : "them"}.` : "Auto Studio Look is on: every background that gets footage above it will light that footage.");
+    } else toast(on ? "Auto Studio Look is on" : "Auto Studio Look is off: backgrounds no longer get a look by themselves (the looks already there stay).");
+  };
   /** remove the noise from the whole sound: one Noise Removal over the whole timeline (every clip, also clips added later) */
   const removeNoise = () => {
     const spec = schema?.operations["audio_denoise"]; if (!spec) return;
@@ -456,7 +479,7 @@ function Editor({ api }: { api: Api }) {
 
       <div className="hhandle" style={{ gridColumn: "2 / -1", display: project.photo ? "none" : undefined }} onPointerDown={drag("bottom", -1)} />
       <div style={{ gridColumn: "1 / -1" }}>
-        {project.photo ? <PhotoStrip photo={project.photo} bp={bp} sel={sel} setSel={setSel} /> : <Timeline durations={durs} onRemoveGreen={removeGreen} onRemoveNoise={removeNoise} onDropMedia={onDropMedia} history={{ canUndo: hist.past.length > 0, canRedo: hist.future.length > 0, undoCount: hist.past.length, redoCount: hist.future.length, undoLabel: labelNext(hist, "undo"), redoLabel: labelNext(hist, "redo"), onUndo: doUndo, onRedo: doRedo }} bp={bp} schema={schema} video={video} layout={tl} t={t} setT={setT} sel={sel} setSel={setSel} selClip={selClip} setSelClip={setSelClip} edit={edit} issues={issues} zoom={zoom} setZoom={setZoom}
+        {project.photo ? <PhotoStrip photo={project.photo} bp={bp} sel={sel} setSel={setSel} /> : <Timeline durations={durs} autoLook={autoLook} onAutoLook={setAutoLook} onRemoveGreen={removeGreen} onRemoveNoise={removeNoise} onDropMedia={onDropMedia} history={{ canUndo: hist.past.length > 0, canRedo: hist.future.length > 0, undoCount: hist.past.length, redoCount: hist.future.length, undoLabel: labelNext(hist, "undo"), redoLabel: labelNext(hist, "redo"), onUndo: doUndo, onRedo: doRedo }} bp={bp} schema={schema} video={video} layout={tl} t={t} setT={setT} sel={sel} setSel={setSel} selClip={selClip} setSelClip={setSelClip} edit={edit} issues={issues} zoom={zoom} setZoom={setZoom}
           onCut={cutHere} onDeleteClip={(id?: string) => removeClip(id)} sourceName={project.source?.path?.split(/[\\/]/).pop() ?? "source"} />}
       </div>
       <footer className="status" style={{ gridColumn: "1 / -1" }}>

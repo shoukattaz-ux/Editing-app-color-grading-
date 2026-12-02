@@ -15,7 +15,8 @@ const CAT_COLOR: Record<string, string> = { Keying: "#2fb57a", Compositing: "#7a
 /** distinct keyframe times (relative to the effect's start) across all its animated parameters */
 const kfTimes = (op: Op): number[] => [...new Set(Object.values(op.keyframes ?? {}).flatMap(k => k.map(x => +x.time.toFixed(4))))].sort((a, b) => a - b);
 
-export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selClip, setSelClip, edit, issues, zoom, setZoom, sourceName, onCut, onDeleteClip, history, onDropMedia, durations, onRemoveGreen, onRemoveNoise }: {
+export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selClip, setSelClip, edit, issues, zoom, setZoom, sourceName, onCut, onDeleteClip, history, onDropMedia, durations, onRemoveGreen, onRemoveNoise, autoLook, onAutoLook }: {
+  autoLook?: boolean; onAutoLook?: (on: boolean) => void;
   onRemoveNoise?: () => void;
   durations?: m.Durations;
   onRemoveGreen?: (ranges: { start: number; end: number }[] | null) => void;
@@ -140,6 +141,8 @@ export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selC
         <span className="sep" />
         <Btn icon="split" label="Split effect" title="Split the selected effect at the playhead" disabled={!sel} onClick={() => { if (!sel) return; const r = m.splitOp(bp, sel, t, fps); if (r.ids) { edit(() => r.bp); setSel(r.ids[1]); } }} />
         <Btn icon="trash" label="Delete effect" title="Delete the selected effect (Del)" disabled={!sel} onClick={() => { if (sel) { edit(b => m.deleteOp(b, sel)); setSel(null); } }} />
+        {onAutoLook && <button className={"tl-auto" + (autoLook ? " on" : "")} onClick={() => onAutoLook(!autoLook)} aria-pressed={!!autoLook} aria-label="Auto Studio Look"
+          title={autoLook ? "Auto Studio Look is ON: every background that has green-screen footage above it gets its own Studio Look by itself, for exactly the time they overlap. Click to switch it off." : "Auto Studio Look is off. Click to switch it on: every background that has green-screen footage above it will get its own Studio Look."}>Auto look: {autoLook ? "ON" : "off"}</button>}
         <span className="spacer" />
         <label className="zoom">Zoom <input type="range" min={8} max={600} value={zoom} onChange={e => setZoom(parseInt(e.target.value))} aria-label="Timeline zoom" /></label>
         <Btn label="Fit" onClick={() => { const w = (scroller.current?.clientWidth ?? 800) - 150; setZoom(Math.max(8, Math.min(600, w / dur))); }} />

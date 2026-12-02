@@ -297,3 +297,4 @@ summary.allsettings{cursor:pointer;list-style:revert}summary.allsettings h4{disp
 .tl-mini:hover{background:#19b8ff44}
 .tl-label{display:flex;align-items:center;gap:6px}
 .clip.footage.other{background:#2f5d8a}
+.tl-auto{margin-left:6px;font-size:12px;padding:4px 10px;border-radius:8px;border:1px solid #ffffff33;background:#ffffff10;color:var(--mute,#aaa);cursor:pointer}.tl-auto.on{background:#19b8ff33;border-color:#19b8ff;color:#bfeaff}

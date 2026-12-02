@@ -97,6 +97,51 @@ export function addStudioLookFor(bp: Blueprint, spec: OpSpec, bgId: string, dur:
   const name = asset ? asset.path.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, "") : (bg.label || "background");
   return { bp: withOps(r.bp, r.bp.operations.map(o => o.id !== r.id ? o : { ...o, end: bg.end, depends_on: [bgId], label: `Studio look · ${name}` })), id: r.id };
 }
+// ---- AUTO STUDIO LOOK: every background that has green-screen footage over it gets its own Studio Look by itself
+export const AUTO_LOOK = "Auto look · ";
+export const isAutoLook = (o: Op) => o.type === "studio_look" && (o.label ?? "").startsWith(AUTO_LOOK);
+const isKey = (o: Op) => (o.type === "background_removal" || o.type === "chroma_key") && o.enabled !== false;
+/** what a background shows, as a key to compare: the same picture / video (or the same solid colour) = the same background */
+const shows = (b: Op) => (b.parameters?.asset_id ? `a:${b.parameters.asset_id}` : `c:${String(b.parameters?.color ?? "#101820").toLowerCase()}`);
+/** the part of the timeline a background really covers (it may be longer than the footage above it) */
+const covered = (b: Op, dur: number, fps: number): { start: number; end: number } | null => {
+  const start = Math.max(0, b.start), end = Math.min(b.end ?? dur, dur);
+  return end - start >= 1 / fps - 1e-6 ? { start, end } : null;
+};
+/** what the auto look reacts to: a key exists, the length of the footage, and each background's place and content. Moving a studio look or changing its settings is not in it. */
+export function autoLookSignature(bp: Blueprint, dur: number): string {
+  return JSON.stringify([bp.operations.some(isKey), Math.round(dur * 1000), bp.operations.filter(o => o.type === "background_replacement" && o.enabled !== false).map(b => [b.id, b.start, b.end ?? null, shows(b)])]);
+}
+/** Keep one Studio Look per background that has footage over it. Only does something when the backgrounds or the footage changed since `prev` (null = always), so a look
+ *  you delete or turn off is not brought back until the backgrounds change again. Looks it made carry the label "Auto look · ..." and follow their background's times;
+ *  a look you made or renamed yourself is never touched. A new look uses the normal settings, or a copy of the look of the same background elsewhere on the track. */
+export function syncAutoLooks(next: Blueprint, prev: Blueprint | null, spec: OpSpec, dur: number, prevDur: number, fps: number): Blueprint {
+  if (prev && autoLookSignature(next, dur) === autoLookSignature(prev, prevDur)) return next;
+  const hasKey = next.operations.some(isKey);
+  const bgs = next.operations.filter(o => o.type === "background_replacement" && o.enabled !== false).sort((a, b) => a.start - b.start);
+  let bp = next;
+  const lookOf = (b: Op) => bp.operations.find(o => o.type === "studio_look" && lookBackground(bp, o, dur) === b.id);
+  // 1. auto looks whose background is gone, has no footage above it, or when there is no key at all
+  const live = new Set(hasKey ? bgs.filter(b => covered(b, dur, fps)).map(b => b.id) : []);
+  const drop = bp.operations.filter(o => isAutoLook(o) && !(o.depends_on ?? []).some(d => live.has(d))).map(o => o.id);
+  if (drop.length) bp = withOps(bp, bp.operations.filter(o => !drop.includes(o.id)).map(o => o.depends_on?.some(d => drop.includes(d)) ? { ...o, depends_on: o.depends_on!.filter(d => !drop.includes(d)) } : o));
+  // 2. each background with footage above it
+  for (const b of bgs) {
+    const r = hasKey ? covered(b, dur, fps) : null; if (!r) continue;
+    const have = lookOf(b);
+    if (have) {
+      if (isAutoLook(have) && (have.start !== r.start || have.end !== r.end || !have.depends_on?.includes(b.id)))
+        bp = withOps(bp, bp.operations.map(o => o.id !== have.id ? o : { ...o, start: r.start, end: r.end, depends_on: [b.id] }));
+      continue;
+    }
+    if (prev && next.operations.some(o => o.type === "studio_look" && (o.depends_on ?? []).includes(b.id) && o.enabled === false)) continue;   // you turned it off
+    const twin = bgs.filter(x => x.id !== b.id && shows(x) === shows(b)).map(lookOf).find(Boolean);                       // the same background elsewhere: the same look
+    const r2 = addOp(bp, spec, r.start, r.end);
+    const name = backgroundContent(bp, b).replace(/^solid colour /, "");
+    bp = withOps(r2.bp, r2.bp.operations.map(o => o.id !== r2.id ? o : { ...o, end: r.end, depends_on: [b.id], label: `${AUTO_LOOK}${name}`, ...(twin?.parameters ? { parameters: JSON.parse(JSON.stringify(twin.parameters)) } : {}) }));
+  }
+  return bp;
+}
 /** a Studio Look for every background that has none yet */
 export function addStudioLooksForAll(bp: Blueprint, spec: OpSpec, dur: number): { bp: Blueprint; ids: string[] } {
   const ids: string[] = [];
