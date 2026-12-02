@@ -197,7 +197,7 @@ def recolour(rgb: np.ndarray, mask: np.ndarray, p: dict, mean_l: float | None) -
     lo = np.clip(lo + 30.0 * float(p["brightness"]), 0.0, 100.0)
     cf = np.clip(np.sqrt(lo / max(lt, 25.0)), 0.0, 1.15)                                    # very dark hair carries little colour
     cf = cf * (1.0 - 0.85 * float(p["keep_shine"]) * _smooth(72.0, 97.0, lo))                 # the shine stays white-ish
-    A2, B2 = at * cf, bt * cf
+    A2, B2 = at * cf * float(p.get("intensity", 1.0)), bt * cf * float(p.get("intensity", 1.0))
     if p["only_grey"]:                                                                      # only grey / white strands: low colour and not dark
         grey = (1.0 - _smooth(6.0, 16.0, np.hypot(A, B))) * _smooth(30.0, 60.0, L)
         lo, A2, B2 = L + (lo - L) * grey, A + (A2 - A) * grey, B + (B2 - B) * grey

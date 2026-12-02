@@ -302,6 +302,7 @@ How it works: an AI model finds the hair of every person with a visible face (up
 
 The settings:
 - **Colour** and **Strength** (how much of the new colour replaces the old).
+- **Intensity**: how vivid the colour is. Lower it for a paler, more natural colour (red 60% is an auburn, 30% a brown) without changing how light the hair is; 0 gives no colour, only the new brightness. Use *Strength* instead to fade back towards your original hair.
 - **Lighten**: how far the hair's brightness moves to the new colour's. Dark hair that becomes blonde has to get lighter, or it only looks tinted, so the blonde and platinum swatches set it to 100%. Use a low value for a subtle change.
 - **Keep shine**: the highlights stay white-ish instead of taking the colour.
 - **Brightness**: lighter or darker on top.

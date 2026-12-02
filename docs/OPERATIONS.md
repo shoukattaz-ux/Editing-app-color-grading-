@@ -356,6 +356,7 @@ Timeline track: **effects**
 | `color` | color | `#5a3825` |  | The new hair colour. |
 | `strength` | number | `0.9` | 0.0 … 1.0 | How much of the new colour replaces the old (0 = off). |
 | `lighten` | number | `0.6` | 0.0 … 1.0 | How far the hair's brightness moves to the new colour's brightness. 0 = keep the hair as bright as it is (only a tint), 1 = as bright as the new colour: use it when dark hair becomes blonde or red. |
+| `intensity` | number | `1.0` | 0.0 … 1.5 | How vivid the new colour is. 1 = the colour as chosen, lower = paler and more natural (0 = no colour, only the new brightness), above 1 = more saturated. Unlike 'strength' it keeps the new lightness, so blonde stays light and red stays red, just softer. |
 | `keep_shine` | number | `0.7` | 0.0 … 1.0 | Keep the shine white-ish (the highlights of real hair stay light instead of taking the colour). |
 | `brightness` | number | `0.0` | -1.0 … 1.0 | Make the hair lighter (+) or darker (-) on top of the colour. |
 | `only_grey` | boolean | `False` |  | Recolour only the grey / white strands (covers grey hair and leaves the rest as it is). |

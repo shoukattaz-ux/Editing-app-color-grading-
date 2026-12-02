@@ -2035,6 +2035,13 @@
                       "maximum": 1.0,
                       "default": 0.6
                     },
+                    "intensity": {
+                      "description": "How vivid the new colour is. 1 = the colour as chosen, lower = paler and more natural (0 = no colour, only the new brightness), above 1 = more saturated. Unlike 'strength' it keeps the new lightness, so blonde stays light and red stays red, just softer.",
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.5,
+                      "default": 1.0
+                    },
                     "keep_shine": {
                       "description": "Keep the shine white-ish (the highlights of real hair stay light instead of taking the colour).",
                       "type": "number",

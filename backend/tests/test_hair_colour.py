@@ -50,6 +50,18 @@ def test_lighten_lets_dark_hair_become_light():
     assert light > 150 and tinted < 110 and light > tinted + 50 and orig < 60            # without 'lighten' dark hair only gets a tint
 
 
+def test_intensity_makes_the_colour_paler_but_keeps_the_lightness():
+    img, mask = dark_hair_picture()
+    full = recolour(img, mask, dict(PARAMS, color="#e0bd7a", lighten=1.0, intensity=1.0), None)[0]
+    pale = recolour(img, mask, dict(PARAMS, color="#e0bd7a", lighten=1.0, intensity=0.3), None)[0]
+    grey = recolour(img, mask, dict(PARAMS, color="#e0bd7a", lighten=1.0, intensity=0.0), None)[0]
+    lab = lambda o: cv2.cvtColor(o[25:95, 35:125].astype(np.float32) / 255.0, cv2.COLOR_RGB2LAB).reshape(-1, 3).mean(0)
+    chroma = lambda o: float(np.hypot(lab(o)[1], lab(o)[2]))
+    assert chroma(full) > chroma(pale) * 2.0 and chroma(pale) > chroma(grey)             # less intense: less colour
+    assert abs(lab(full)[0] - lab(pale)[0]) < 4 and abs(lab(full)[0] - lab(grey)[0]) < 4   # ... at the same lightness
+    assert chroma(grey) < 6                                                                # 0 = no colour at all
+
+
 def test_brightness_and_strength():
     img, mask = dark_hair_picture()
     lum = lambda o: float(cv2.cvtColor(o, cv2.COLOR_RGB2GRAY)[25:95, 35:125].mean())

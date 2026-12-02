@@ -460,7 +460,7 @@ function HairColour({ op, edit, api }: { op: Op; edit: Edit; api?: Api }) {
         {HAIR_SWATCHES.map(sw => <button key={sw.name} className={`swatch ${color.toLowerCase() === sw.color ? "on" : ""}`} style={{ background: sw.color }} title={sw.name} aria-label={`Hair colour ${sw.name}`} aria-pressed={color.toLowerCase() === sw.color}
           onClick={() => setMany({ color: sw.color, lighten: sw.lighten, brightness: sw.brightness ?? 0, only_grey: undefined })} />)}
       </div>
-      <p className="muted small">The swatches also set how far the hair is lightened or darkened (dark hair that becomes blonde has to get lighter). Fine-tune below: <b>Lighten</b>, <b>Keep shine</b>, <b>Brightness</b>. If some hair keeps its old colour, raise <b>Edge</b>; if skin or background gets coloured, lower it.</p>
+      <p className="muted small">The swatches also set how far the hair is lightened or darkened (dark hair that becomes blonde has to get lighter). Fine-tune below: <b>Intensity</b> (lower = a paler, more natural colour at the same lightness), <b>Lighten</b>, <b>Keep shine</b>, <b>Brightness</b>. If some hair keeps its old colour, raise <b>Edge</b>; if skin or background gets coloured, lower it.</p>
       {st && !st.installed && <div className="modelbox">
         {st.downloading ? <><div className="gpubar" aria-hidden><span style={{ width: `${Math.min(100, (100 * st.done) / Math.max(1, st.total))}%` }} /></div>
           <p className="muted small">Downloading the model: {mb(st.done)} of {mb(st.total)}…</p></>
