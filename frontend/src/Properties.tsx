@@ -446,11 +446,12 @@ function HairColour({ op, edit, api }: { op: Op; edit: Edit; api?: Api }) {
   const pr = op.parameters ?? {};
   const color = typeof pr.color === "string" ? pr.color : "#5a3825";
   const setMany = (o: Record<string, any>) => edit(b => Object.entries(o).reduce((acc, [k, v]) => m.setParam(acc, op.id, k, v), b), `p:${op.id}:hair`);
+  const dl = !!st?.downloading;
   useEffect(() => {
-    if (!api) return; let alive = true, timer: ReturnType<typeof setTimeout>; setSt(null);
+    if (!api) return; let alive = true, timer: ReturnType<typeof setTimeout>;
     const tick = async () => { try { const r = await api.modelStatus("hair_seg"); if (alive) { setSt(r); if (r.downloading) timer = setTimeout(tick, 700); } } catch { /* engine busy */ } };
     tick(); return () => { alive = false; clearTimeout(timer); };
-  }, [api, st?.downloading]);
+  }, [api, dl]);
   const start = async () => { if (!api) return; setErr(""); try { setSt(await api.installModel("hair_seg")); } catch (e: any) { setErr(e.message ?? String(e)); } };
   const mb = (n: number) => `${Math.round(n / 1e6)} MB`;
   return (
@@ -486,11 +487,13 @@ function FaceRestoration({ op, edit, api }: { op: Op; edit: Edit; api?: Api }) {
     gfpgan: { label: "Natural (GFPGAN)", hint: "Safe and natural. Free for commercial use." },
     gpen512: { label: "Strongest detail (GPEN)", hint: "The most 'enhance app' look: redraws eyes, brows, skin pores and hair. Non-commercial use." },
     codeformer: { label: "CodeFormer", hint: "Natural detail with a fidelity control. Non-commercial use." } };
+  const dl = !!st?.downloading;                                                         // a boolean: "no answer yet" and "not downloading" must not look like a change (that made the card ask the engine again and again)
+  useEffect(() => { setSt(null); }, [model]);
   useEffect(() => {
-    if (!api) return; let alive = true, timer: ReturnType<typeof setTimeout>; setSt(null);
+    if (!api) return; let alive = true, timer: ReturnType<typeof setTimeout>;
     const tick = async () => { try { const r = await api.modelStatus(model); if (alive) { setSt(r); if (r.downloading) timer = setTimeout(tick, 700); } } catch { /* engine busy */ } };
     tick(); return () => { alive = false; clearTimeout(timer); };
-  }, [api, model, st?.downloading]);
+  }, [api, model, dl]);
   const start = async () => { if (!api) return; setErr(""); try { setSt(await api.installModel(model)); } catch (e: any) { setErr(e.message ?? String(e)); } };
   const mb = (n: number) => `${Math.round(n / 1e6)} MB`;
   return (

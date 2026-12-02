@@ -92,6 +92,7 @@ const serveDist = () => { const types = { ".html": "text/html", ".js": "text/jav
     await page.route("**/api/models/gfpgan/install", r => { phase = "downloading"; r.fulfill({ contentType: "application/json", body: JSON.stringify({ name: "gfpgan", installed: false, downloading: true, done: 1000, total: 348632874, size: 348632874, license: "Apache-2.0", error: null }) }); });
     await page.click("button[aria-label=Effects]"); await page.click(".side button.item:has-text('AI Face Restoration')");
     await page.waitForSelector(".facerestore");
+    await page.waitForSelector('.facerestore button:has-text("Download the model")', { timeout: 10000 }).catch(() => {});      // the status answer arrives a moment after the card
     check(/model needed/.test(await page.locator(".facerestore").innerText()) && await page.locator('.facerestore button:has-text("Download the model (349 MB)")').count() === 1, "the card offers 'Download the model (349 MB)' when it is missing");
     check(/re-draws/.test(await page.locator(".facerestore").innerText()), "the card says honestly that the AI re-draws detail");
     await page.click('.facerestore button:has-text("Download the model")');
