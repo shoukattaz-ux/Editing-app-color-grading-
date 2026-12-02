@@ -79,6 +79,25 @@ const serveDist = () => { const types = { ".html": "text/html", ".js": "text/jav
     await page.locator(".mcard:has-text('sea')").dragTo(bgLane, { targetPosition: { x: 30, y: 12 } }); await page.waitForTimeout(2500);
     bp = await bpNow(); const bg = bp.operations.find(o => o.type === "background_replacement");
     check(bg && Math.abs((bg.end - bg.start) - 1.2) < 0.06, "a video background keeps its own length", JSON.stringify(bg && [bg.start, bg.end]));
+    // a second background later on the track, then a Studio Look for each background from its right-click menu
+    await page.locator(".mcard:has-text('sea')").dragTo(bgLane, { targetPosition: { x: Math.round(lb.width * 0.7), y: 12 } }); await page.waitForTimeout(2500);
+    bp = await bpNow(); const bgs = bp.operations.filter(o => o.type === "background_replacement");
+    check(bgs.length === 2, "two backgrounds on the Background track", JSON.stringify(bgs.map(b => [b.start, b.end])));
+    const bgClips = page.locator(".tl-row:has-text('Background') .clip.op");
+    await bgClips.nth(0).click({ button: "right" });
+    await page.click(".ctxmenu >> text=Add a Studio Look for this background"); await page.waitForTimeout(2500);
+    bp = await bpNow(); let looks = bp.operations.filter(o => o.type === "studio_look");
+    const b0 = bp.operations.filter(o => o.type === "background_replacement").sort((a, b) => a.start - b.start)[0];
+    check(looks.length === 1 && looks[0].start === b0.start && looks[0].end === b0.end && looks[0].depends_on[0] === b0.id, "right-click a background: a Studio Look with its times, linked to it", JSON.stringify(looks));
+    await bgClips.nth(0).click({ button: "right" });
+    check(await page.locator(".ctxmenu >> text=Show the Studio Look of this background").count() === 1, "a background that has its look offers to show it instead of adding a second");
+    await page.keyboard.press("Escape");
+    await bgClips.nth(1).click({ button: "right" });
+    await page.click(".ctxmenu >> text=Add a Studio Look for this background"); await page.waitForTimeout(2500);
+    bp = await bpNow(); looks = bp.operations.filter(o => o.type === "studio_look");
+    check(looks.length === 2 && new Set(looks.map(l => l.depends_on[0])).size === 2, "each background has its own Studio Look", JSON.stringify(looks.map(l => [l.start, l.end, l.depends_on])));
+    const v = await (await fetch(`${base}/api/blueprint/validate`, { method: "POST", headers: H, body: JSON.stringify({ blueprint: bp }) })).json();
+    check(!v.errors.some(e => e.code === "OVERLAP_CONFLICT") && !v.warnings.some(w => w.code === "STUDIO_RANGE_DIFFERS"), "the engine accepts both looks without a conflict", JSON.stringify(v.errors.map(e => e.code)));
     // the live frame renders, and Original plays the joined clips
     await page.click("button:has-text('Edited')");
     await page.waitForSelector(".stage img.media[alt='Edited frame']", { timeout: 60000 });

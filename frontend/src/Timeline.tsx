@@ -209,6 +209,15 @@ export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selC
                             grades.slice(0, 6).forEach(g => items.push({ label: `Same grade as: ${m.gradeName(g)}`, icon: "link", hint: "A grade for this object that follows that grade (change one, both change)", onClick: () => { const r = m.addLayerGrade(bp, op.id, { id: g.id, mode: "link" }); if (r.id) { edit(() => r.bp); setSel(r.id); setOpen(o => new Set(o).add(op.id)); } } }));
                             grades.slice(0, 6).forEach(g => items.push({ label: `Copy the grade of: ${m.gradeName(g)}`, icon: "copy", hint: "A separate grade that starts with the same settings", onClick: () => { const r = m.addLayerGrade(bp, op.id, { id: g.id, mode: "copy" }); if (r.id) { edit(() => r.bp); setSel(r.id); setOpen(o => new Set(o).add(op.id)); } } }));
                             items.push({ sep: true, label: "" });
+                          } else if (op.type === "background_replacement" && schema.operations["studio_look"]) {
+                            const look = bp.operations.find(o => o.type === "studio_look" && m.lookBackground(bp, o, dur) === op.id);
+                            const spec = schema.operations["studio_look"];
+                            items.push(look
+                              ? { label: "Show the Studio Look of this background", icon: "color", hint: "This background already has its look", onClick: () => setSel(look.id) }
+                              : { label: "Add a Studio Look for this background", icon: "color", hint: "Same times, linked to this background: its colour and light fall on the person in front of it", onClick: () => { const r = m.addStudioLookFor(bp, spec, op.id, dur); if (r.id) { edit(() => r.bp); setSel(r.id); } } });
+                            const missing = bp.operations.filter(o => o.type === "background_replacement" && o.enabled !== false && !bp.operations.some(l => l.type === "studio_look" && m.lookBackground(bp, l, dur) === o.id)).length;
+                            if (missing > 1 || (missing === 1 && look)) items.push({ label: `Add a Studio Look for every background (${missing})`, icon: "color", hint: "One look per background that has none yet", onClick: () => { const r = m.addStudioLooksForAll(bp, spec, dur); if (r.ids.length) { edit(() => r.bp); setSel(r.ids[0]); } } });
+                            items.push({ sep: true, label: "" });
                           } else if (op.type === "color_grading") {
                             if (op.parameters?.same_as) items.push({ label: "Make independent (keep these settings)", icon: "reset", hint: "Stop following the other grade", onClick: () => edit(b => m.unlinkGrade(b, op.id)) });
                             layers.filter(l => l.id !== op.parameters?.layer_id).slice(0, 6).forEach(l => items.push({ label: `Also apply to: ${l.label || "Object " + l.id}`, icon: "link", hint: "Adds a grade for that object that follows this grade", onClick: () => { const r = m.addLayerGrade(bp, l.id, { id: op.id, mode: "link" }); if (r.id) { edit(() => r.bp); setSel(r.id); setOpen(o => new Set(o).add(l.id)); } } }));

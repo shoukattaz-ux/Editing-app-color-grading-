@@ -152,3 +152,19 @@ def test_the_joined_video_is_served_for_the_original_view(seqproj):
     assert v.status_code == 200 and len(v.content) > 1000
     assert c.get("/api/media/sequence", headers=H, params={"key": "../../etc/passwd"}).status_code == 422
     assert c.post("/api/sequence", headers=H, json={"blueprint": {"blueprint_version": "1.0", "operations": []}}).json() == {"multi": False}
+
+
+def test_one_studio_look_per_background_binds_to_each_and_lights_each_clip(seqproj):
+    """two clips, two backgrounds, two linked studio looks (what 'Add a Studio Look for this background' makes): each look integrates the subject into its
+    own background, with no conflict, and the planner says which background each look takes its light from"""
+    c, ids, _ = seqproj
+    b = bp(ids, ops=[{"id": "k", "type": "background_removal", "start": 0, "parameters": {"mode": "chroma"}},
+                     {"id": "bg1", "type": "background_replacement", "start": 0, "end": 1.5, "depends_on": ["k"], "parameters": {"color": "#ff8000"}},
+                     {"id": "bg2", "type": "background_replacement", "start": 1.5, "end": 3.0, "depends_on": ["k"], "parameters": {"color": "#2040ff"}},
+                     {"id": "l1", "type": "studio_look", "start": 0, "end": 1.5, "depends_on": ["bg1"], "parameters": {"ambient_match": 0.8}},
+                     {"id": "l2", "type": "studio_look", "start": 1.5, "end": 3.0, "depends_on": ["bg2"], "parameters": {"ambient_match": 0.8}}])
+    j = c.post("/api/blueprint/validate", headers=H, json={"blueprint": b}).json()
+    assert j["ok"], j["errors"]
+    codes = [w["code"] for w in j["warnings"]]
+    assert "OVERLAP_CONFLICT" not in codes and "STUDIO_RANGE_DIFFERS" not in codes and "STUDIO_NO_BACKGROUND" not in codes, codes
+    assert frame(c, b, 0.5).shape and frame(c, b, 2.5).shape                               # both render

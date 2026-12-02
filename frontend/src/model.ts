@@ -69,6 +69,36 @@ export function addOp(bp: Blueprint, spec: OpSpec, start: number, end: number): 
   if (spec.type === "text_overlay") params.text = "Text";
   return { bp: withOps(bp, [...bp.operations, { id, type: spec.type, start, end, parameters: params }]), id };
 }
+// ---- studio looks: one look per background (the look takes its colour and light from that background and puts them on the subject in front of it)
+const spans = (a: Op, b: Op, dur: number) => a.start < (b.end ?? dur) - 1e-6 && b.start < (a.end ?? dur) - 1e-6;
+/** the background a studio look integrates the subject into: the same rule as the engine (a linked background first, else any it overlaps; one that covers the
+ *  whole look wins, then the first in the list). null = none. */
+export function lookBackground(bp: Blueprint, look: Op, dur: number): string | null {
+  const bgs = bp.operations.filter(o => o.type === "background_replacement");
+  const linked = bgs.filter(b => look.depends_on?.includes(b.id));
+  const cand = (linked.length ? linked : bgs).filter(b => spans(b, look, dur));
+  if (!cand.length) return null;
+  const covers = cand.find(b => b.start <= look.start + 1e-6 && (b.end ?? dur) >= (look.end ?? dur) - 1e-6);
+  return (covers ?? cand[0]).id;
+}
+/** add a Studio Look for one background: the same times, linked to it. If that background already has its look, nothing is added (`existing` says which). */
+export function addStudioLookFor(bp: Blueprint, spec: OpSpec, bgId: string, dur: number): { bp: Blueprint; id?: string; existing?: string } {
+  const bg = bp.operations.find(o => o.id === bgId && o.type === "background_replacement"); if (!bg) return { bp };
+  const existing = bp.operations.find(o => o.type === "studio_look" && lookBackground(bp, o, dur) === bgId);
+  if (existing) return { bp, existing: existing.id };
+  const r = addOp(bp, spec, bg.start, bg.end ?? dur);
+  const asset = bg.parameters?.asset_id ? bp.assets.find(a => a.id === bg.parameters!.asset_id) : undefined;
+  const name = asset ? asset.path.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, "") : (bg.label || "background");
+  return { bp: withOps(r.bp, r.bp.operations.map(o => o.id !== r.id ? o : { ...o, end: bg.end, depends_on: [bgId], label: `Studio look · ${name}` })), id: r.id };
+}
+/** a Studio Look for every background that has none yet */
+export function addStudioLooksForAll(bp: Blueprint, spec: OpSpec, dur: number): { bp: Blueprint; ids: string[] } {
+  const ids: string[] = [];
+  for (const bg of bp.operations.filter(o => o.type === "background_replacement" && o.enabled !== false)) {
+    const r = addStudioLookFor(bp, spec, bg.id, dur); bp = r.bp; if (r.id) ids.push(r.id);
+  }
+  return { bp, ids };
+}
 export const deleteOp = (bp: Blueprint, id: string): Blueprint =>
   withOps(bp, bp.operations.filter(o => o.id !== id).map(o => o.depends_on?.includes(id) ? { ...o, depends_on: o.depends_on.filter(d => d !== id) } : o));
 export function duplicateOp(bp: Blueprint, id: string): { bp: Blueprint; id?: string } {
