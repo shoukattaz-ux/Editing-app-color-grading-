@@ -329,6 +329,17 @@ Also on the card:
 - The small **↺** next to a slider puts it back to its starting value, and **Reset** at the top puts the whole card back.
 - **All settings** (below the card) folds away every detailed control, including keyframes, hair detail and the clean plate. The fold is remembered. Use the **View** menu under the picture to look at the cut-out itself (matte, edge band, on a colour).
 
+## Smooth dragging (a faster preview)
+
+While you drag a slider, the picture first shows a **fast, smaller frame** (the long side is 640 px; marked **FAST PREVIEW · sharpens when you stop**), so it follows your hand. When nothing has changed for about half a second, the **exact frame** (the same quality as the export) replaces it. Key views and the 1:1 zoom always show exact frames, because they are for judging fine edges.
+
+- **Smooth drag: ON / off** (next to *Draft* under the picture) switches this behaviour. It is remembered.
+- **Draft** is separate: it makes even the exact live frame cheaper on very large videos.
+- **Tall videos** (phone videos) are no longer blown up to 960 px wide. The preview size is the long side of the picture, and a preview is never larger than the video itself, which roughly halves the work for a 720 x 1280 clip.
+- A change to a colour or light setting that does not touch the key reuses the cut-out, so it is faster than a change to the key itself.
+
+On the test clips here a fast frame took about 0.3 to 0.5 s, against about 0.5 to 1.5 s for the exact frame. Your computer will differ.
+
 ## Many coloured light boxes
 
 In **Studio Look → Colour lights** you can draw up to **six boxes** on the preview. Each box has its own colour and side (the light comes from the left, right, top or bottom of that box), its own reach, strength and soft edge, and it lights the **subject only, and only inside itself**. The background is never touched.

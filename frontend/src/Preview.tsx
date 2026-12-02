@@ -10,7 +10,10 @@ import { sampleHex } from "./keycard";
 export type Mode = "original" | "edited" | "compare";
 
 /** Processed still frame at time t (same engine as export). Debounced; stale responses are dropped. */
-function useFrame(api: Api, bp: Blueprint, t: number, original: boolean, enabled: boolean, width: number | null = 960, view?: string, draft = false) {
+export const QUICK_WIDTH = 640;          // the long side of the fast frame shown while a slider is dragged
+export const SETTLE_MS = 450;            // ... and the full-quality frame follows when nothing has changed for this long
+
+function useFrame(api: Api, bp: Blueprint, t: number, original: boolean, enabled: boolean, width: number | null = 960, view?: string, draft = false, smooth = false) {
   const [url, setUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -19,6 +22,8 @@ function useFrame(api: Api, bp: Blueprint, t: number, original: boolean, enabled
   // once, competing for the processor, so the frame you actually wanted came last and slowest.)
   const want = useRef<{ key: string; draft: boolean; run: () => Promise<Blob> } | null>(null);
   const [shownDraft, setShownDraft] = useState(false);
+  const [shownQuick, setShownQuick] = useState(false);
+  const settle = useRef<ReturnType<typeof setTimeout>>();
   const running = useRef(false);
   const shownKey = useRef("");
   const alive = useRef(true);
@@ -28,7 +33,7 @@ function useFrame(api: Api, bp: Blueprint, t: number, original: boolean, enabled
     const job = want.current; want.current = null; running.current = true; setBusy(true);
     try {
       const blob = await job.run();
-      if (alive.current) { shownKey.current = job.key; setShownDraft(job.draft); setUrl(old => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(blob); }); setErr(null); }
+      if (alive.current) { shownKey.current = job.key; setShownDraft(job.draft && !job.key.endsWith("|q")); setShownQuick(job.key.endsWith("|q")); setUrl(old => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(blob); }); setErr(null); }
     } catch (e: any) { if (alive.current && !want.current) setErr(e.message); }
     finally { running.current = false; if (alive.current) { if (want.current) pump(); else setBusy(false); } }
   }, []);
@@ -36,10 +41,18 @@ function useFrame(api: Api, bp: Blueprint, t: number, original: boolean, enabled
     if (!enabled) return;
     const key = JSON.stringify([bp, Math.round(t * 1000), original, width, view ?? "", draft]);
     if (key === shownKey.current && !running.current) return;
+    clearTimeout(settle.current);
+    // SMOOTH DRAGGING: a change first shows a fast, smaller frame (about a third of the time), and the exact frame follows once nothing has changed for a moment.
+    // Key views and loupes always stay exact (they are for judging fine edges).
+    if (smooth && !original && !view && width !== null && width > QUICK_WIDTH) {
+      const h = setTimeout(() => { want.current = { key: key + "|q", draft: true, run: () => api.frame(bp, t, original, QUICK_WIDTH, view, true) }; pump(); }, running.current ? 30 : 20);
+      settle.current = setTimeout(() => { want.current = { key, draft, run: () => api.frame(bp, t, original, width, view, draft) }; pump(); }, SETTLE_MS);
+      return () => { clearTimeout(h); clearTimeout(settle.current); };
+    }
     const h = setTimeout(() => { want.current = { key, draft, run: () => api.frame(bp, t, original, width, view, draft) }; pump(); }, running.current ? 60 : 160);
     return () => clearTimeout(h);
-  }, [api, bp, Math.round(t * 1000), original, enabled, width, view, draft, pump]);
-  return { url, err, busy, draft: shownDraft };
+  }, [api, bp, Math.round(t * 1000), original, enabled, width, view, draft, smooth, pump]);
+  return { url, err, busy, draft: shownDraft, quick: shownQuick };
 }
 
 export function Preview({ api, bp, video, layout, t, setT, mode, setMode, proxyUrl, stale, onUpdateProxy, proxyBusy, videoRef, playing, setPlaying, auto, setAuto, masks, zone, boxes, objectBox, photo, pick }: {
@@ -73,7 +86,9 @@ export function Preview({ api, bp, video, layout, t, setT, mode, setMode, proxyU
   const [draft, setDraftRaw] = useState(() => { try { return localStorage.getItem("evp.draft") === "1"; } catch { return false; } });
   const setDraft = (v: boolean) => { setDraftRaw(v); try { localStorage.setItem("evp.draft", v ? "1" : "0"); } catch { /* ignore */ } };
   const bigSource = (video?.width ?? 0) > 960;
-  const edited = useFrame(api, bp, t, false, needEditedFrame && !!video, full, undefined, draft && bigSource && full !== null);
+  const [smooth, setSmoothRaw] = useState(() => { try { return localStorage.getItem("evp.smooth") !== "0"; } catch { return true; } });
+  const setSmooth = (v: boolean) => { setSmoothRaw(v); try { localStorage.setItem("evp.smooth", v ? "1" : "0"); } catch { /* ignore */ } };
+  const edited = useFrame(api, bp, t, false, needEditedFrame && !!video, full, undefined, draft && bigSource && full !== null, smooth);
   const orig = useFrame(api, bp, t, true, mode === "compare" && !!video, full);
   const src = mode === "original" ? api.sourceUrl() : proxyUrl;
   // eyedropper: the ORIGINAL frame is shown over the picture and the colour under the pointer is read from it (the screen is only there before the key)
@@ -137,6 +152,7 @@ export function Preview({ api, bp, video, layout, t, setT, mode, setMode, proxyU
         {qcOn && qcZoom === 0 && (view.url ? <img className="media" src={view.url} alt="Key view" /> : <div className="media ph">{view.err ? <span className="err-text">{view.err}</span> : "Rendering…"}</div>)}
         {qcOn && qcZoom > 0 && <Loupe before={edited.url} after={view.url} zoom={qcZoom} labels={["NORMAL", qc === "alpha" ? "MATTE" : qc === "edge" ? "EDGE BAND" : "ON " + qc.toUpperCase()]} />}
         {playable && src && <video ref={videoRef} key={src} src={src} className="media" playsInline preload="auto" crossOrigin="anonymous" onLoadedMetadata={e => { (e.target as HTMLVideoElement).currentTime = mediaTime(t); }} />}
+        {mode === "edited" && !playable && !qcOn && edited.quick && edited.url && <span className="draft-tag fast-tag" title="A fast, smaller frame while you drag. The exact frame follows when you stop.">FAST PREVIEW · sharpens when you stop</span>}
         {mode === "edited" && !playable && !qcOn && edited.draft && edited.url && <span className="draft-tag" title="Fast draft: processed at preview size. Switch Draft off for exact full quality.">DRAFT</span>}
         {mode === "edited" && !playable && !qcOn && (edited.url ? <img className="media" src={edited.url} alt="Edited frame" /> : <div className="media ph">{edited.err ? <span className="err-text">{edited.err}</span> : "Rendering frame…"}</div>)}
         {mode === "compare" && !qcOn && loupe > 0 && <Loupe before={orig.url} after={edited.url} zoom={loupe} />}
@@ -186,6 +202,8 @@ export function Preview({ api, bp, video, layout, t, setT, mode, setMode, proxyU
         </select>
         {qcOn && <select className="loupe-sel" value={qcZoom} onChange={e => setQcZoom(+e.target.value)} aria-label="Key view zoom" title="Zoom in on the edge: the normal picture is shown beside the key view">
           <option value={0}>Fit</option><option value={1}>1:1</option><option value={2}>200%</option><option value={4}>400%</option></select>}
+        <button className={"autobtn" + (smooth ? " on" : "")} onClick={() => setSmooth(!smooth)} aria-pressed={smooth}
+          title={smooth ? "Smooth dragging is ON: while you drag a slider you see a fast, smaller frame, and the exact frame follows when you stop. Click to always wait for the exact frame." : "Smooth dragging is off: every change waits for the exact frame. Click to see a fast frame while you drag."}>{smooth ? "Smooth drag: ON" : "Smooth drag: off"}</button>
         <button className={"autobtn" + (draft ? " on" : "")} onClick={() => setDraft(!draft)} aria-pressed={draft} disabled={!bigSource}
           title={!bigSource ? "Draft makes no difference for videos up to 960 px wide (they are already processed at preview size)"
             : draft ? "Draft is ON: the live frame is processed at preview size (about 2x faster at 1080p, more at 4K). Fine edges are a little less exact than the export. Key views and 1:1 zoom always show full quality. Click for full quality."

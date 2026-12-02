@@ -309,8 +309,10 @@ def create_app(token: str | None = None, data_dir: str | None = None) -> FastAPI
             ckey = _frame_key(prep.plan, st.source, b)
             if ckey in _FRAMES:                                                  # the same picture again (scrubbing back, undo, toggling): instant
                 _FRAMES.move_to_end(ckey); return _FRAMES[ckey]
-            plan = draft_plan(prep.plan, min(960, b.width or 960)) if b.draft else prep.plan
-            png = render_frame(plan, st.source, b.t, b.width, str(st.project.cache_dir), view=b.view)
+            from .engine import preview_width
+            w = preview_width(prep.plan, b.width)                                 # long side, never above the output size
+            plan = draft_plan(prep.plan, min(960, w or 960)) if b.draft else prep.plan
+            png = render_frame(plan, st.source, b.t, w, str(st.project.cache_dir), view=b.view)
         except ValueError as e:
             raise HTTPException(422, {"errors": [str(e)]})
         except RuntimeError as e:

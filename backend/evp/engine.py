@@ -688,6 +688,15 @@ def _rm(p: str):
 DRAFT_PX_PARAMS = ("edge_erode", "edge_feather", "edge_shrink", "edge_soften", "blur")
 
 
+def preview_width(plan: Plan, requested: int | None) -> int | None:
+    """the output width of a live preview frame. The requested size is the LONG side of the picture (a tall phone video is not blown up to 960 px wide,
+    which was twice the work for nothing), and a preview is never larger than the output itself. None = the full output size."""
+    if not requested: return None
+    out = plan.blueprint.output
+    w = requested if out.height <= out.width else round(requested * out.width / out.height)
+    return max(2, int(min(w, out.width)) // 2 * 2)
+
+
 def draft_plan(plan: Plan, width: int = 960) -> Plan:
     """Fast draft of a live frame: the same project processed at preview size (the key included), instead of full size and then shrunk.
     Pixel-sized settings are scaled with the picture so it looks the same; fine edges are less exact than the export. Exports never use this."""

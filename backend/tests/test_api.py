@@ -440,3 +440,22 @@ def test_export_folder_errors_and_the_original_is_safe(client, proj, tmp_path, m
     assert r2.status_code == 200 and r2.json()["output"] != media["video"]                       # same name next to the original: numbered, original untouched
     wait(client, r2.json()["job"]["id"], 120)
     assert pathlib.Path(media["video"]).read_bytes() == before
+
+
+def test_preview_size_is_the_long_side_and_never_above_the_output(client, tmp_path):
+    """a tall phone video used to be blown up to 960 px WIDE (twice the work); now the requested size is the long side, and a preview is never larger than the output"""
+    import io, subprocess
+    from PIL import Image
+    from evp.samples import make_greenscreen
+    from evp.media import ffmpeg_bin
+    tall = make_greenscreen(tmp_path / "tall.mp4", 2, size="360x640")
+    r = client.post("/api/project/new", headers=H, json={"parent": str(tmp_path / "p"), "name": "Tall", "source": str(tall)})
+    assert r.status_code == 200, r.text
+    b = {"blueprint_version": "1.0", "operations": [{"id": "g", "type": "color_grading", "start": 0, "parameters": {"exposure": 0.1}}]}
+    def size(**kw):
+        resp = client.post("/api/preview/frame", headers=H, json={"blueprint": b, "t": 0.5, **kw}); assert resp.status_code == 200, resp.text
+        return Image.open(io.BytesIO(resp.content)).size
+    assert size(width=960) == (360, 640)                       # not scaled up: the source is only 360 x 640
+    assert size(width=320) == (180, 320)                       # 320 is the long side of a tall picture
+    assert size(width=320, draft=True) == (180, 320)
+    assert size() == (360, 640)                                # no width: the full output
