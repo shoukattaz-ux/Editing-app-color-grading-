@@ -208,3 +208,27 @@ def test_the_real_segmenter_runs_and_answers_a_probability_map():
     p = seg(sq)
     assert p.shape == (hair.SIZE, hair.SIZE) and p.dtype == np.float32 and 0.0 <= p.min() and p.max() <= 1.0
     assert p.mean() < 0.5                                                                  # a plain green square is mostly not hair
+
+
+def test_a_head_at_the_right_side_of_a_wide_frame_is_coloured(monkeypatch):
+    """regression: the frame-sized hair map was pasted as if it were a square, which cut away everything right of x = frame height"""
+    monkeypatch.setattr(hair, "LOW", 0.0)
+    class Right(Trk):
+        def update(self, bgr):
+            t = type("T", (), {})(); t.missed = 0; t.box = np.array([480.0, 40.0, 60.0, 70.0])
+            return [(t, 1.0)]
+    rgb = np.full((180, 640, 3), 40, np.uint8)
+    layer, mask = hair.HairColourer(640, 180, dict(PARAMS, max_faces=3), fake_segmenter(), Right)(rgb)
+    assert mask[:, 400:].max() == 255 and mask[:, :200].max() == 0
+
+
+def test_hair_not_joined_to_the_top_of_the_head_is_dropped():
+    top = np.zeros((100, 100), np.float32); low = np.zeros((100, 100), np.float32)
+    top[10:30, 40:60] = 1.0                       # the top of the head
+    low[25:80, 40:50] = 1.0                       # long hair hanging from it (joined)
+    low[60:80, 80:95] = 1.0                       # a shoulder the model took for hair (not joined)
+    out = hair.hanging_hair(top, low, above_y=45)
+    assert out[50, 45] > 0.9 and out[20, 50] > 0.9
+    assert out[70, 88] == 0
+    top2 = np.zeros((100, 100), np.float32); top2[60:80, 80:95] = 1.0                 # hair-like blob only below the face centre line, joined to nothing above it
+    assert hair.hanging_hair(top2, low * 0, above_y=45).max() == 0

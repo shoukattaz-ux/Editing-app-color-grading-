@@ -131,6 +131,20 @@ def paste_max(dst: np.ndarray, part: np.ndarray, x0: int, y0: int) -> None:
     dst[ya:yb, xa:xb] = np.maximum(dst[ya:yb, xa:xb], part[ya - y0:yb - y0, xa - x0:xb - x0])
 
 
+def hanging_hair(top: np.ndarray, low: np.ndarray, above_y: int) -> np.ndarray:
+    """the hair of a head, from the square around it and the lower square: only what is joined to hair found ABOVE the face's centre line `above_y`
+    (the top of the head). Long hair hangs from there, so it is kept; a shoulder, a neck or an arm that the model mistakes for hair is not joined
+    to the top of the head and is dropped."""
+    union = np.maximum(top, low)
+    n, lab = cv2.connectedComponents((union > 0.5).astype(np.uint8), connectivity=8)
+    seed = top > 0.5
+    seed[max(0, above_y):] = False
+    touching = np.unique(lab[seed]); touching = touching[touching > 0]
+    joined = np.isin(lab, touching).astype(np.uint8)
+    joined = cv2.dilate(joined, np.ones((9, 9), np.uint8)).astype(np.float32)               # a little room for the soft edge
+    return union * joined
+
+
 def hair_probability(rgb: np.ndarray, box, segment: Callable[[np.ndarray], np.ndarray], low: bool = False) -> tuple[np.ndarray, int, int, int]:
     """the refined hair probability of the square around a head, at the square's own size, and the square (x0, y0, side)"""
     x0, y0, s = square_for(box, rgb.shape[1], rgb.shape[0], low)
@@ -176,6 +190,10 @@ def recolour(rgb: np.ndarray, mask: np.ndarray, p: dict, mean_l: float | None) -
     d = want - mean_l
     k = L / 100.0
     lo = L + d * ((1.0 - k * k) if d >= 0 else np.sqrt(np.clip(k, 0, 1)))                   # dark parts rise the most, the shine stays: the same strands, shadows and highlights on a lighter (or darker) base
+    gain = 1.0 + 2.6 * max(0.0, d) / 60.0                                                   # dark hair carries little contrast: lifted, its strands would look like a smooth cap, so the fine detail is boosted
+    if gain > 1.01:
+        detail = L - cv2.GaussianBlur(L, (0, 0), 2.0)
+        lo = lo + detail * (gain - 1.0) * (1.0 - k)
     lo = np.clip(lo + 30.0 * float(p["brightness"]), 0.0, 100.0)
     cf = np.clip(np.sqrt(lo / max(lt, 25.0)), 0.0, 1.15)                                    # very dark hair carries little colour
     cf = cf * (1.0 - 0.85 * float(p["keep_shine"]) * _smooth(72.0, 97.0, lo))                 # the shine stays white-ish
@@ -213,9 +231,11 @@ class HairColourer:
             boxes = self.last_boxes                                                          # a head not found for a moment: its last square
         hair = np.zeros((self.H, self.W), np.float32)
         for b in boxes:
-            for low in (False, True):
-                pr, x0, y0, s = hair_probability(rgb, b, self.segment, low)
-                paste_max(hair, pr, x0, y0)
+            top = np.zeros((self.H, self.W), np.float32); low = np.zeros((self.H, self.W), np.float32)
+            for part, lo in ((top, False), (low, True)):
+                pr, x0, y0, s = hair_probability(rgb, b, self.segment, lo)
+                paste_max(part, pr, x0, y0)
+            np.maximum(hair, hanging_hair(top, low, int(b[1] + b[3] * 0.5)), out=hair)
         if boxes: self.frames_with_faces += 1
         if self.prev_mask is not None: hair = 0.7 * hair + 0.3 * self.prev_mask               # light smoothing over time (the model's edge jitters a little)
         self.prev_mask = hair
