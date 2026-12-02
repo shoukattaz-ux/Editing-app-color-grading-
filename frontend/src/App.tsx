@@ -68,6 +68,8 @@ function Editor({ api }: { api: Api }) {
   const [layout, setLayout] = useState({ left: 320, right: 330, bottom: 260 });
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
+  const [pickKey, setPickKeyRaw] = useState<string | null>(null);                     // the key effect whose colour is being picked with the eyedropper
+  const setPickKey = (id: string | null) => { if (id) setPlaying(false); setPickKeyRaw(id); };
   const toastId = useRef(0);
 
   useEffect(() => { api.onPlate = n => setPlateNotes(old => ({ ...old, ...n })); api.onCamera = n => setCameraNotes(old => ({ ...old, ...n })); api.onEnhance = n => setEnhanceNotes(old => ({ ...old, ...n })); api.onHair = n => setHairNotes(old => ({ ...old, ...n })); api.onFloor = n => setFloorNotes(old => ({ ...old, ...n })); return () => { api.onPlate = undefined; api.onCamera = undefined; api.onHair = undefined; api.onFloor = undefined; }; }, [api]);
@@ -334,7 +336,7 @@ function Editor({ api }: { api: Api }) {
           <div className="recovery"><Icon n="check" /> Restored your work exactly as you left it{project.restored_at ? ` (${new Date(project.restored_at * 1000).toLocaleString()})` : ""}. It was auto-saved but not yet saved as a version.
             <Btn label="Save now" kind="primary" onClick={save} />
             <Btn label="Back to last saved version" onClick={async () => { try { load(await api.revert()); toast("Went back to the last saved version"); } catch (e: any) { toast(e.message, "err"); } }} /></div>)}
-        <Preview photo={!!project.photo} objectBox={(() => {
+        <Preview photo={!!project.photo} pick={pickKey ? { onPick: (hex: string) => { const id = pickKey; edit(b => { let nb = m.setParam(b, id, "key_color", hex); const o = nb.operations.find(x => x.id === id); if (o && o.parameters?.mode === "screen") nb = m.setParam(nb, id, "auto_screen", false); return nb; }); setPickKeyRaw(null); toast(`Screen colour ${hex} picked`); }, onCancel: () => setPickKeyRaw(null) } : null} objectBox={(() => {
             if (!selLayer || !layerAspect || !video) return null;
             const q = selLayer.parameters ?? {}; const kfs = selLayer.keyframes ?? {};
             const rel = t - selLayer.start;                                               // time inside the object's own clip
@@ -364,7 +366,7 @@ function Editor({ api }: { api: Api }) {
           stale={stale} onUpdateProxy={() => { failedAuto.current.delete(bpKey); updateProxy(); }} auto={autoPreview} setAuto={setAutoPreview} proxyBusy={!!job && job.kind === "proxy" && ACTIVE.includes(job.state)} videoRef={videoRef} />
       </main>
       <div className="vhandle" onPointerDown={drag("right", -1)} />
-      <aside className="side right"><Properties api={api} enhanceNotes={enhanceNotes} floorNotes={floorNotes} hairNotes={hairNotes} cameraNotes={cameraNotes} keyDoctor={(id: string) => api.keyDoctor(bp, id)} importAsset={() => importAssetFile(ctx, "Import the clean plate (a video or picture of the EMPTY green screen)", "any")} plateNotes={plateNotes} bp={bp} schema={schema} video={video} layout={tl} sel={sel} selClip={selClip} edit={edit} t={t} setT={setT} issues={issues} onSelect={setSel} onSelectClip={setSelClip}
+      <aside className="side right"><Properties pickKey={pickKey} onPickKey={setPickKey} api={api} enhanceNotes={enhanceNotes} floorNotes={floorNotes} hairNotes={hairNotes} cameraNotes={cameraNotes} keyDoctor={(id: string) => api.keyDoctor(bp, id)} importAsset={() => importAssetFile(ctx, "Import the clean plate (a video or picture of the EMPTY green screen)", "any")} plateNotes={plateNotes} bp={bp} schema={schema} video={video} layout={tl} sel={sel} selClip={selClip} edit={edit} t={t} setT={setT} issues={issues} onSelect={setSel} onSelectClip={setSelClip}
           onCut={cutHere} onDeleteClip={() => removeClip()} onReapply={() => updateProxy()} /></aside>
 
       <div className="hhandle" style={{ gridColumn: "2 / -1", display: project.photo ? "none" : undefined }} onPointerDown={drag("bottom", -1)} />

@@ -5,6 +5,7 @@ import * as m from "./model";
 import { Btn, Empty, Icon } from "./ui";
 import { MaskOverlay, ZoneOverlay, BoxesOverlay, LayerOverlay, LightBox, useFitRect } from "./MaskOverlay";
 import type { Op } from "./model";
+import { sampleHex } from "./keycard";
 
 export type Mode = "original" | "edited" | "compare";
 
@@ -41,7 +42,8 @@ function useFrame(api: Api, bp: Blueprint, t: number, original: boolean, enabled
   return { url, err, busy, draft: shownDraft };
 }
 
-export function Preview({ api, bp, video, layout, t, setT, mode, setMode, proxyUrl, stale, onUpdateProxy, proxyBusy, videoRef, playing, setPlaying, auto, setAuto, masks, zone, boxes, objectBox, photo }: {
+export function Preview({ api, bp, video, layout, t, setT, mode, setMode, proxyUrl, stale, onUpdateProxy, proxyBusy, videoRef, playing, setPlaying, auto, setAuto, masks, zone, boxes, objectBox, photo, pick }: {
+  pick?: { onPick: (hex: string) => void; onCancel: () => void } | null;
   objectBox?: { box: { x0: number; y0: number; x1: number; y1: number }; pivotAt: [number, number]; label: string; onMove: (dx: number, dy: number) => void; onScale: (f: number) => void } | null;
   boxes?: { list: LightBox[]; selected: number; onChange: (i: number, patch: Partial<LightBox>) => void; onSelect: (i: number) => void } | null;
   photo?: boolean;
@@ -74,6 +76,23 @@ export function Preview({ api, bp, video, layout, t, setT, mode, setMode, proxyU
   const edited = useFrame(api, bp, t, false, needEditedFrame && !!video, full, undefined, draft && bigSource && full !== null);
   const orig = useFrame(api, bp, t, true, mode === "compare" && !!video, full);
   const src = mode === "original" ? api.sourceUrl() : proxyUrl;
+  // eyedropper: the ORIGINAL frame is shown over the picture and the colour under the pointer is read from it (the screen is only there before the key)
+  const pickFrame = useFrame(api, bp, t, true, !!pick && !!video, 960);
+  const pickData = useRef<ImageData | null>(null);
+  const [hover, setHover] = useState<{ x: number; y: number; hex: string } | null>(null);
+  useEffect(() => {
+    pickData.current = null; if (!pick || !pickFrame.url) return;
+    let alive = true; const img = new Image();
+    img.onload = () => { if (!alive) return; const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; const x = c.getContext("2d"); if (!x) return; x.drawImage(img, 0, 0); pickData.current = x.getImageData(0, 0, c.width, c.height); };
+    img.src = pickFrame.url; return () => { alive = false; };
+  }, [pick, pickFrame.url]);
+  useEffect(() => { if (!pick) { setHover(null); return; } const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); pick.onCancel(); } }; window.addEventListener("keydown", k, true); return () => window.removeEventListener("keydown", k, true); }, [pick]);   // capture phase: Esc only cancels the eyedropper, it does not also clear the selection
+  const colourAt = (e: React.PointerEvent | React.MouseEvent) => {
+    const d = pickData.current; if (!d) return null;
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return null;
+    return { x: e.clientX - r.left, y: e.clientY - r.top, hex: sampleHex(d.data, d.width, d.height, fx, fy, 2) };
+  };
 
   // keep the <video> element and the shared playhead in sync
   // the time the <video> should show for timeline time t: Original = the source file (through the cuts), Edited = the rendered proxy
@@ -130,6 +149,13 @@ export function Preview({ api, bp, video, layout, t, setT, mode, setMode, proxyU
             <span className="tag l">BEFORE</span><span className="tag r">AFTER</span>
             {edited.err && <div className="err-banner">{edited.err}</div>}
           </div>)}
+        {pick && <>
+          <div className="pick-banner"><Icon n="eyedropper" size={14} /> Click the green (or blue) screen · Esc to cancel <Btn label="Cancel" onClick={pick.onCancel} /></div>
+          <div className="pick-layer" style={{ left: fit.left, top: fit.top, width: fit.width, height: fit.height }} role="button" aria-label="Pick the screen colour from the original picture"
+            onPointerMove={e => setHover(colourAt(e))} onPointerLeave={() => setHover(null)} onClick={e => { const c = colourAt(e); if (c) pick.onPick(c.hex); }}>
+            {pickFrame.url ? <img src={pickFrame.url} alt="Original frame" /> : <div className="media ph">{pickFrame.err ? <span className="err-text">{pickFrame.err}</span> : "Loading the original picture…"}</div>}
+            {hover && <span className="pick-chip" style={{ left: hover.x + 14, top: hover.y + 14 }}><i style={{ background: hover.hex }} />{hover.hex}</span>}
+          </div></>}
         {(edited.busy || orig.busy || view.busy || proxyBusy) && <div className="spin" title="Rendering" />}
         {zone && !(qcOn && qcZoom > 0) && !(mode === "compare" && !qcOn) && <ZoneOverlay rect={fit} zone={zone} onChange={zone.onChange} />}
         {boxes && boxes.list.length > 0 && !(qcOn && qcZoom > 0) && !(mode === "compare" && !qcOn) && <BoxesOverlay rect={fit} boxes={boxes.list} selected={boxes.selected} onChange={boxes.onChange} onSelect={boxes.onSelect} />}

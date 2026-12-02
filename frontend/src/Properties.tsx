@@ -6,6 +6,7 @@ import type { Api, CameraNote, EnhanceNote, Issue, ModelStatus, VideoInfo } from
 import { Btn, Empty, Icon, resolutionOptions } from "./ui";
 import { KeyframeGraph } from "./Keyframes";
 import { ColorWheels } from "./ColorWheels";
+import { KeyCard } from "./KeyCard";
 
 type Edit = (fn: (b: Blueprint) => Blueprint, key?: string) => void;
 
@@ -623,14 +624,14 @@ function MasterAmount({ op, spec, edit }: { op: Op; spec: ParamSpec; edit: Edit 
     </section>);
 }
 
-export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, selClip, edit, t, setT, issues, onReapply, onSelect, onSelectClip, onCut, onDeleteClip, importAsset, plateNotes, keyDoctor, cameraNotes, hairNotes, floorNotes }: {
+export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, selClip, edit, t, setT, issues, onReapply, onSelect, onSelectClip, onCut, onDeleteClip, importAsset, pickKey, onPickKey, plateNotes, keyDoctor, cameraNotes, hairNotes, floorNotes }: {
   floorNotes?: Record<string, { y: number; cut: boolean }>;
   hairNotes?: Record<string, { used: number; skipped: number }>;
   cameraNotes?: Record<string, CameraNote>;
   enhanceNotes?: Record<string, EnhanceNote>;
   api?: Api;
   keyDoctor?: (opId: string) => Promise<any>;
-  importAsset?: () => Promise<string | null>; plateNotes?: Record<string, { used: number; rejected: number }>;
+  importAsset?: () => Promise<string | null>; pickKey?: string | null; onPickKey?: (id: string | null) => void; plateNotes?: Record<string, { used: number; rejected: number }>;
   bp: Blueprint; schema: Schema; video: VideoInfo | null; layout: m.Layout; sel: string | null; selClip: string | null; edit: Edit; t: number; setT: (t: number) => void; issues: Issue[];
   onReapply: () => void; onSelect: (id: string | null) => void; onSelectClip: (id: string | null) => void; onCut: () => void; onDeleteClip: () => void;
 }) {
@@ -650,6 +651,7 @@ export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, 
       <p className="muted">{spec?.description}</p>
       {op.keyframes && Object.keys(op.keyframes).length > 0 && <p className="muted kfsummary"><Icon n="diamond" size={11} /> Animated: {Object.entries(op.keyframes).map(([n, k]) => `${n.replace(/_/g, " ")} (${k.length})`).join(", ")}</p>}
       {mine.map((i, k) => <div key={k} className={`issue ${i.level}`}><Icon n="warn" size={14} /> {i.message}</div>)}
+      {(op.type === "background_removal" || op.type === "chroma_key") && <KeyCard op={op} edit={edit} picking={pickKey === op.id} onPick={() => onPickKey?.(op.id)} onStopPick={() => onPickKey?.(null)} />}
       <div className="btn-row">
         <Btn icon="copy" label="Duplicate" onClick={() => edit(b => m.duplicateOp(b, op.id).bp)} />
         <Btn icon="split" label="Split at playhead" onClick={() => { const r = m.splitOp(bp, op.id, t, fps); if (r.ids) { edit(() => r.bp); onSelect(r.ids[1]); } }} title="Split this operation at the playhead into two operations" />
@@ -680,12 +682,11 @@ export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, 
       {op.type === "background_removal" && op.parameters?.mode === "screen" && <CleanPlateTools op={op} edit={edit} importAsset={importAsset} note={plateNotes?.[op.id]} />}
       {spec?.parameters.amount && <MasterAmount op={op} spec={spec.parameters.amount} edit={edit} />}
       {op.type === "color_grading" && <section><h4>Colour wheels</h4><ColorWheels op={op} edit={edit} /></section>}
-      <section>
-        <h4>{spec?.parameters.amount ? "Fine-tune" : "Parameters"}</h4>
+      <ParamsSection title={spec?.parameters.amount ? "Fine-tune" : "Parameters"} collapsible={op.type === "background_removal" || op.type === "chroma_key"} summary="All settings">
         {spec ? Object.entries(spec.parameters).filter(([k]) => k !== "amount" && !(op.type === "color_grading" && (k === "lift" || k === "gamma_rgb" || k === "gain"))).map(([k, ps]) => (
           <ParamField key={k} name={k} spec={ps} op={op} bp={bp} t={t} fps={fps} opLen={Math.max(1 / fps, end - op.start)} edit={edit} setT={setT} />))
           : <p className="muted">Unknown operation type — see Blueprint errors.</p>}
-      </section>
+      </ParamsSection>
       <section>
         <h4>Depends on</h4>
         {bp.operations.filter(o => o.id !== op.id).length === 0 && <p className="muted">No other operations.</p>}
@@ -695,6 +696,19 @@ export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, 
       </section>
     </div>
   );
+}
+
+/** The parameter list. For a key it can be folded away under "All settings" (the choice is remembered), so the simple card is what you see first. */
+function ParamsSection({ title, collapsible, summary, children }: { title: string; collapsible: boolean; summary: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem("evp.keyAll") !== "0"; } catch { return true; } });
+  if (!collapsible) return <section><h4>{title}</h4>{children}</section>;
+  return (
+    <section>
+      <details open={open} onToggle={e => { const o = (e.currentTarget as HTMLDetailsElement).open; setOpen(o); try { localStorage.setItem("evp.keyAll", o ? "1" : "0"); } catch { /* ignore */ } }}>
+        <summary className="allsettings"><h4>{summary}</h4></summary>
+        {children}
+      </details>
+    </section>);
 }
 
 function OutputPanel({ bp, edit, video, layout }: { bp: Blueprint; edit: Edit; video: VideoInfo | null; layout: m.Layout }) {

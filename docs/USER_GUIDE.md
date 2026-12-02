@@ -315,6 +315,20 @@ Honest limits:
 - It runs on the processor at about 6 frames per second on an ordinary computer (a 1-minute clip takes a few minutes the first time); the result is cached for later previews and exports.
 - It changes the colour only: not the length, the style or the volume of the hair.
 
+## The simple key card (remove a green or blue screen in three steps)
+
+Select a **Background Removal** or **Chroma Key** effect in the timeline. The **Remove the screen** card is the first thing in the Properties panel:
+
+1. **Pick colour**: press it, then click the green (or blue) screen on the picture. The picture switches to the original frame while you pick, and a small chip shows the colour under the pointer. Esc cancels.
+2. **Intensity**: drag it up until the screen is gone. Too high starts to remove parts of the person. It stands for the engine's *similarity*: 20 is the starting value.
+3. **Edge softness**: how soft the border of the person is. Lower = sharper, higher = softer and more natural. 16 is the starting value.
+
+Also on the card:
+- **Method**: *Best* is the professional screen key (fine hair, uneven lighting, it can find the colour by itself, so you can leave *Find the colour automatically* on); *Simple* keys one colour; *No screen (AI)* needs no screen at all.
+- **Remove the green glow on hair and edges** switches the despill on or off.
+- The small **↺** next to a slider puts it back to its starting value, and **Reset** at the top puts the whole card back.
+- **All settings** (below the card) folds away every detailed control, including keyframes, hair detail and the clean plate. The fold is remembered. Use the **View** menu under the picture to look at the cut-out itself (matte, edge band, on a colour).
+
 ## Many coloured light boxes
 
 In **Studio Look → Colour lights** you can draw up to **six boxes** on the preview. Each box has its own colour and side (the light comes from the left, right, top or bottom of that box), its own reach, strength and soft edge, and it lights the **subject only, and only inside itself**. The background is never touched.
