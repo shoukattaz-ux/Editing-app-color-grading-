@@ -38,7 +38,7 @@ const pngChunks = (buf) => { const n = []; let i = 8; while (i + 8 <= buf.length
     await page.goto(`http://127.0.0.1:${web.address().port}/?port=${be.port}&token=${be.token}`);
     // start screen: ONE step from a video to the editor (no folder, no name to fill in)
     await page.waitForSelector(".drop");
-    check(await page.locator(".drop").count() === 1 && await page.locator("text=Drop a video here").count() === 1, "the start screen offers a drop zone");
+    check(await page.locator(".drop").count() === 1 && await page.locator("text=Drop a video or a photo here").count() === 1, "the start screen offers a drop zone");
     await page.click(".drop"); await page.fill('input[placeholder="Full path"]', video); await page.keyboard.press("Enter");
     await page.waitForSelector(".timeline");
     check(fs.readdirSync(path.join(work, "proj")).some(n => n.endsWith(".evproj")), "the project was created in the default projects folder");
@@ -109,7 +109,7 @@ const pngChunks = (buf) => { const n = []; let i = 8; while (i + 8 <= buf.length
     execFileSync(process.env.EVP_FFMPEG || "ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x3060a0:s=320x180", "-frames:v", "1", pic]);
     await page.click("button[aria-label=Backgrounds]"); await page.click("text=AI remove background"); await page.waitForTimeout(500);   // a background needs something to replace
     await page.click("button:has-text('Import')");
-    check(await page.locator("[role=menuitem]").count() === 3, "Import opens a menu: video, background, LUT");
+    check(await page.locator("[role=menuitem]").count() === 4, "Import opens a menu: video, background, second object, LUT");
     await page.click("[role=menuitem]:has-text('Background image')");
     await page.fill('input[placeholder="Full path"]', pic); await page.keyboard.press("Enter");
     let bpNow = null;
