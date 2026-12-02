@@ -33,7 +33,7 @@ const serveDist = () => { const types = { ".html": "text/html", ".js": "text/jav
     await page.click("button[aria-label=Blueprint]"); await page.fill("textarea.bp-text", JSON.stringify(bpj)); await page.click(".side >> text=Execute Blueprint");
     await page.waitForTimeout(2000);
     await page.click('button[role=tab]:has-text("Edited")');
-    await page.click(".timeline .clip.op:has-text('Background Replacement')"); await page.waitForSelector(".floorfx");
+    await page.click(".timeline .clip.op:has-text('Background ·')"); await page.waitForSelector(".floorfx");
     check(/off/.test(await page.locator(".floorfx .master-head").innerText()), "the Background Replacement has a Floor card, off by default");
     await page.locator('input[aria-label="Reflection"]').evaluate(el => { const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; s.call(el, "70"); el.dispatchEvent(new Event("input", { bubbles: true })); });
     await page.locator('input[aria-label="Contact shadow"]').evaluate(el => { const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; s.call(el, "60"); el.dispatchEvent(new Event("input", { bubbles: true })); });

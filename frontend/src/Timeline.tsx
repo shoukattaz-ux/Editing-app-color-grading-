@@ -202,7 +202,7 @@ export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selC
                     return (
                       <div key={op.id} className={`clip op ${child ? "child" : ""} ${isLayer ? "layerclip" : ""} ${sel === op.id ? "sel" : ""} ${op.enabled === false ? "off" : ""} ${errIds.has(op.id) ? "err" : ""}`}
                         style={{ left: op.start * zoom + (child ? 6 : 0), width: Math.max(10, (end - op.start) * zoom - (child ? 6 : 0)), top: 4 + lane * 28, background: child ? "#b9741f" : (CAT_COLOR[spec?.category ?? ""] ?? "#667") }}
-                        title={`${spec?.title ?? op.type} · ${op.start.toFixed(2)}–${end.toFixed(2)}s`}
+                        title={`${spec?.title ?? op.type}${op.type === "background_replacement" ? ` (${m.backgroundContent(bp, op)})` : ""} · ${op.start.toFixed(2)}–${end.toFixed(2)}s`}
                         onPointerDown={e => down(e, op)} onPointerMove={moveDrag} onPointerUp={() => { drag.current = null; }}
                         onContextMenu={e => { setSel(op.id); setSelClip(null); const inside = t > op.start + 1 / fps && t < end - 1 / fps;
                           const items: MenuItem[] = [];
@@ -237,7 +237,7 @@ export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selC
                         <i className="handle l" />
                         {isLayer && <button className="clip-exp" aria-label={open.has(op.id) ? "Collapse effects" : "Expand effects"} title={open.has(op.id) ? "Hide the effects of this object" : `Show the effects of this object (${kids.length})`}
                           onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); toggleOpen(op.id); }}>{open.has(op.id) ? "▾" : "▸"}</button>}
-                        <span>{op.label || (child ? (op.parameters?.same_as ? "Colour grade (same as another)" : "Colour grade") : spec?.title) || op.type}</span>
+                        <span>{op.label || (child ? (op.parameters?.same_as ? "Colour grade (same as another)" : "Colour grade") : op.type === "background_replacement" ? `Background · ${m.backgroundContent(bp, op)}` : spec?.title) || op.type}</span>
                         {isLayer && kids.length > 0 && !open.has(op.id) && <em className="clip-badge" title="Effects aimed at this object">+{kids.length}</em>}
                         <i className="handle r" />
                         {kfTimes(op).filter(k => k >= 0 && k <= end - op.start).map(k => <i key={k} className="kfd" style={{ left: k * zoom - 4 }} title={`keyframe at ${(op.start + k).toFixed(2)}s`} />)}

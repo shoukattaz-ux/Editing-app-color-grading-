@@ -69,6 +69,12 @@ export function addOp(bp: Blueprint, spec: OpSpec, start: number, end: number): 
   if (spec.type === "text_overlay") params.text = "Text";
   return { bp: withOps(bp, [...bp.operations, { id, type: spec.type, start, end, parameters: params }]), id };
 }
+/** what a background clip shows, for its label: the picture / video's file name, or "solid colour #rrggbb" */
+export function backgroundContent(bp: Blueprint, op: Op): string {
+  const aid = op.parameters?.asset_id;
+  if (aid) { const a = bp.assets.find(x => x.id === aid); return a ? a.path.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, "") : String(aid); }
+  return `solid colour ${op.parameters?.color ?? "#000000"}`;
+}
 // ---- studio looks: one look per background (the look takes its colour and light from that background and puts them on the subject in front of it)
 const spans = (a: Op, b: Op, dur: number) => a.start < (b.end ?? dur) - 1e-6 && b.start < (a.end ?? dur) - 1e-6;
 /** the background a studio look integrates the subject into: the same rule as the engine (a linked background first, else any it overlaps; one that covers the

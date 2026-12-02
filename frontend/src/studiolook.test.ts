@@ -38,3 +38,11 @@ describe("a Studio Look for a background", () => {
     expect(looks.map(l => m.lookBackground(all.bp, l, 9)).sort()).toEqual(["b1", "b2", "b3"]);
   });
 });
+
+describe("what a background clip shows", () => {
+  it("names the picture, or says it is a solid colour", () => {
+    const b = bp([bg("b1", 0, 3, "sea"), bg("b2", 3, 6)]);
+    expect(m.backgroundContent(b, b.operations[0])).toBe("sunset sea");
+    expect(m.backgroundContent(b, b.operations[1])).toBe("solid colour #000000");
+  });
+});
