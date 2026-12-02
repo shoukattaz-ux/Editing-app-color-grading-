@@ -5,7 +5,7 @@ import { Btn, Icon, openContextMenu } from "./ui";
 import { applyLut, importAssetFile, importAssetPath, importBackground, importVideoFile, useBackgroundItem, useObjectItem } from "./imports";
 
 export const MEDIA_MIME = "application/x-evp-media";
-export interface MediaDrag { src: "asset" | "source"; kind: "image" | "video" | "lut"; path: string; name: string }
+export interface MediaDrag { src: "asset" | "source"; kind: "image" | "video" | "lut"; path: string; name: string; duration?: number }
 
 const fmtDur = (s?: number) => (s === undefined ? "" : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`);
 const fmtSize = (n?: number) => (n === undefined ? "" : n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
@@ -56,7 +56,7 @@ export function MediaBinPanel({ ctx }: { ctx: Ctx }) {
   const copyPath = (it: MediaItem) => { try { navigator.clipboard?.writeText(it.path); ctx.toast("File location copied"); } catch { ctx.toast(it.path); } };
   const use = (it: MediaItem) => it.kind === "lut" ? applyLut(ctx, it, ctx.t) : useBackgroundItem(ctx, it, ctx.t);
   const dragStart = (e: React.DragEvent, it: MediaItem, src: "asset" | "source") => {
-    const d: MediaDrag = { src, kind: it.kind, path: it.path, name: it.name };
+    const d: MediaDrag = { src, kind: it.kind, path: it.path, name: it.name, ...(typeof it.duration === "number" ? { duration: it.duration } : {}) };
     e.dataTransfer.setData(MEDIA_MIME, JSON.stringify(d)); e.dataTransfer.effectAllowed = "copy";
   };
 
@@ -68,10 +68,12 @@ export function MediaBinPanel({ ctx }: { ctx: Ctx }) {
         onKeyDown={e => { if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); e.stopPropagation(); del(it, src); } else if (e.key === "Enter") { e.stopPropagation(); src === "source" ? useSource(it) : use(it); } }}
         onContextMenu={e => { setPicked({ path: it.path, src }); openContextMenu(e, src === "source" ? [
             { label: it.current ? "Being edited now" : "Edit this video", icon: "film", disabled: it.current || missing, onClick: () => useSource(it) },
+            ...(ctx.addClip ? [{ label: "Add to the Video track (at the end)", icon: "plus", disabled: missing, hint: "A clip after the others, with its own sound", onClick: () => ctx.addClip!({ src: "source", kind: "video", path: it.path, name: it.name, duration: it.duration }, ctx.duration || 1e9) }] : []),
             { label: "Copy file location", icon: "copy", onClick: () => copyPath(it) },
             { sep: true, label: "" },
             { label: "Remove from media", icon: "trash", danger: true, disabled: !!it.current, hint: it.current ? "This is the video you are editing now" : "Only the entry is removed; the file stays on your disk", onClick: () => forget(it) },
           ] : [
+            ...(it.kind === "video" && ctx.addClip ? [{ label: "Add to the Video track (at the end)", icon: "film", disabled: missing, hint: "A clip after the others, with its own sound", onClick: () => ctx.addClip!({ src: "asset", kind: "video", path: it.path, name: it.name, duration: it.duration }, ctx.duration || 1e9) }] : []),
             { label: it.kind === "lut" ? "Apply at the playhead" : "Use as background at the playhead", icon: it.kind === "lut" ? "color" : "plus", disabled: missing, onClick: () => use(it) },
             ...(it.kind === "lut" ? [] : [{ label: "Use as a second object (green screen)", icon: "layers", disabled: missing, hint: "The app removes its green screen and places it in the scene", onClick: () => useObjectItem(ctx, it) }]),
             { label: "Copy file location", icon: "copy", onClick: () => copyPath(it) },
@@ -118,7 +120,7 @@ export function MediaBinPanel({ ctx }: { ctx: Ctx }) {
       onDrop={async e => { setOver(""); const p = fileOf(e); if (!p) return; e.preventDefault(); try { ctx.reload(await api.setSource(p)); ctx.toast("Video imported (original is never modified)"); } catch (er: any) { ctx.toast(er.message, "err"); } }}>
       {sources.length === 0 ? <div className="mempty">{!bin ? "Loading…" : (bin.sources.length > 0 ? <>{bin.sources.length === 1 ? "Your video is" : `${bin.sources.length} videos are`} hidden by the {q.trim() ? "search" : `'${filter === "image" ? "Pictures" : filter === "lut" ? "LUTs" : "Videos"}' filter`}. <button className="link" onClick={() => { setQ(""); setFilter("all"); }}>Show all</button></> : "No source video yet. Import one, or drop a video file here.")}</div>
         : <div className="mgrid">{sources.map(it => card(it, "source"))}</div>}
-      <p className="muted small">One source video is edited at a time; earlier ones stay here so you can switch back.</p>
+      <p className="muted small">Drag a video onto the <b>Video</b> track (or right-click it) to add it as a clip after the others; it keeps its own sound. <b>Edit this video</b> starts over with that video alone.</p>
     </div>
 
     <h4>Backgrounds and LUTs</h4>

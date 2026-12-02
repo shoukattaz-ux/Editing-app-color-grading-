@@ -70,6 +70,9 @@ export class Api {
   onPlate?: (n: Record<string, { used: number; rejected: number }>) => void;
   mediaUrl(path: string) { return `${this.base}/api/media/project?path=${encodeURIComponent(path)}&token=${this.token}`; }
   sourceUrl() { return `${this.base}/api/media/source?token=${this.token}`; }
+  /** the clips of several videos joined into one video (for the Original view); {multi: false} when the Video track holds only the project's video */
+  sequence(blueprint: Blueprint): Promise<{ multi: boolean; key?: string; duration?: number }> { return this.req("POST", "/api/sequence", { blueprint }); }
+  sequenceUrl(key: string) { return `${this.base}/api/media/sequence?key=${encodeURIComponent(key)}&token=${this.token}`; }
   schema(): Promise<Schema> { return this.req("GET", "/api/schema"); }
   system(): Promise<any> { return this.req("GET", "/api/system"); }
   defaults(): Promise<{ projects_dir: string }> { return this.req("GET", "/api/defaults"); }

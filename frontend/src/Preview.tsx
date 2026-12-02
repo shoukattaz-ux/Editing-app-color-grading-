@@ -55,7 +55,8 @@ function useFrame(api: Api, bp: Blueprint, t: number, original: boolean, enabled
   return { url, err, busy, draft: shownDraft, quick: shownQuick };
 }
 
-export function Preview({ api, bp, video, layout, t, setT, mode, setMode, proxyUrl, stale, onUpdateProxy, proxyBusy, videoRef, playing, setPlaying, auto, setAuto, masks, zone, boxes, objectBox, photo, pick }: {
+export function Preview({ api, bp, video, layout, t, setT, mode, setMode, proxyUrl, stale, onUpdateProxy, proxyBusy, videoRef, playing, setPlaying, auto, setAuto, masks, zone, boxes, objectBox, photo, pick, original }: {
+  original?: { url: string | null };          // the Video track holds clips of several videos: Original plays them joined (null = still being prepared)
   pick?: { onPick: (hex: string) => void; onCancel: () => void } | null;
   objectBox?: { box: { x0: number; y0: number; x1: number; y1: number }; pivotAt: [number, number]; label: string; onMove: (dx: number, dy: number) => void; onScale: (f: number) => void } | null;
   boxes?: { list: LightBox[]; selected: number; onChange: (i: number, patch: Partial<LightBox>) => void; onSelect: (i: number) => void } | null;
@@ -77,7 +78,7 @@ export function Preview({ api, bp, video, layout, t, setT, mode, setMode, proxyU
   const [qcZoom, setQcZoom] = useState(0);                        // 0 = fit, else 1:1 / 2x / 4x with the normal picture beside it
   const hasKey = bp.operations.some(o => (o.type === "chroma_key" || o.type === "background_removal") && o.enabled !== false);
   const qcOn = qc !== "normal" && mode !== "original" && hasKey;
-  const playable = !qcOn && (mode === "original" || (mode === "edited" && !!proxyUrl && !stale));
+  const playable = !qcOn && ((mode === "original" && (!original || !!original.url)) || (mode === "edited" && !!proxyUrl && !stale));
   const needEditedFrame = qcOn ? qcZoom > 0 : (mode === "compare" || (mode === "edited" && !playable));
   const full = qcOn ? (qcZoom > 0 ? null : 960) : (mode === "compare" && loupe > 0 ? null : 960);
   const view = useFrame(api, bp, t, false, qcOn && !!video, full, qc);
@@ -90,7 +91,7 @@ export function Preview({ api, bp, video, layout, t, setT, mode, setMode, proxyU
   const setSmooth = (v: boolean) => { setSmoothRaw(v); try { localStorage.setItem("evp.smooth", v ? "1" : "0"); } catch { /* ignore */ } };
   const edited = useFrame(api, bp, t, false, needEditedFrame && !!video, full, undefined, draft && bigSource && full !== null, smooth);
   const orig = useFrame(api, bp, t, true, mode === "compare" && !!video, full);
-  const src = mode === "original" ? api.sourceUrl() : proxyUrl;
+  const src = mode === "original" ? (original ? original.url : api.sourceUrl()) : proxyUrl;
   // eyedropper: the ORIGINAL frame is shown over the picture and the colour under the pointer is read from it (the screen is only there before the key)
   const pickFrame = useFrame(api, bp, t, true, !!pick && !!video, 960);
   const pickData = useRef<ImageData | null>(null);
@@ -111,7 +112,7 @@ export function Preview({ api, bp, video, layout, t, setT, mode, setMode, proxyU
 
   // keep the <video> element and the shared playhead in sync
   // the time the <video> should show for timeline time t: Original = the source file (through the cuts), Edited = the rendered proxy
-  const mediaTime = (tt: number) => (mode === "original" ? m.timelineToSource(layout, tt).src : tt);
+  const mediaTime = (tt: number) => (mode === "original" && !original ? m.timelineToSource(layout, tt).src : tt);      // the joined clips already follow the timeline
   useEffect(() => {
     const v = videoRef.current; if (!v || !playable) return;
     if (!playing && Math.abs(v.currentTime - mediaTime(t)) > 0.5 / fps) v.currentTime = mediaTime(t);
@@ -122,7 +123,7 @@ export function Preview({ api, bp, video, layout, t, setT, mode, setMode, proxyU
     let raf = 0;
     const tick = () => {
       const v = videoRef.current;
-      if (v && mode === "original" && layout.cut) {
+      if (v && mode === "original" && layout.cut && !original) {
         const c = layout.clips[clipIdx.current], s = v.currentTime;
         if (c && s >= c.srcEnd - 0.5 / fps) {
           const next = layout.clips[clipIdx.current + 1];
@@ -152,6 +153,7 @@ export function Preview({ api, bp, video, layout, t, setT, mode, setMode, proxyU
         {qcOn && qcZoom === 0 && (view.url ? <img className="media" src={view.url} alt="Key view" /> : <div className="media ph">{view.err ? <span className="err-text">{view.err}</span> : "Rendering…"}</div>)}
         {qcOn && qcZoom > 0 && <Loupe before={edited.url} after={view.url} zoom={qcZoom} labels={["NORMAL", qc === "alpha" ? "MATTE" : qc === "edge" ? "EDGE BAND" : "ON " + qc.toUpperCase()]} />}
         {playable && src && <video ref={videoRef} key={src} src={src} className="media" playsInline preload="auto" crossOrigin="anonymous" onLoadedMetadata={e => { (e.target as HTMLVideoElement).currentTime = mediaTime(t); }} />}
+        {mode === "original" && original && !original.url && <div className="media ph">Joining the clips for the Original view…</div>}
         {mode === "edited" && !playable && !qcOn && edited.quick && edited.url && <span className="draft-tag fast-tag" title="A fast, smaller frame while you drag. The exact frame follows when you stop.">FAST PREVIEW · sharpens when you stop</span>}
         {mode === "edited" && !playable && !qcOn && edited.draft && edited.url && <span className="draft-tag" title="Fast draft: processed at preview size. Switch Draft off for exact full quality.">DRAFT</span>}
         {mode === "edited" && !playable && !qcOn && (edited.url ? <img className="media" src={edited.url} alt="Edited frame" /> : <div className="media ph">{edited.err ? <span className="err-text">{edited.err}</span> : "Rendering frame…"}</div>)}

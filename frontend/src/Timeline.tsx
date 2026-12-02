@@ -15,7 +15,9 @@ const CAT_COLOR: Record<string, string> = { Keying: "#2fb57a", Compositing: "#7a
 /** distinct keyframe times (relative to the effect's start) across all its animated parameters */
 const kfTimes = (op: Op): number[] => [...new Set(Object.values(op.keyframes ?? {}).flatMap(k => k.map(x => +x.time.toFixed(4))))].sort((a, b) => a - b);
 
-export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selClip, setSelClip, edit, issues, zoom, setZoom, sourceName, onCut, onDeleteClip, history, onDropMedia }: {
+export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selClip, setSelClip, edit, issues, zoom, setZoom, sourceName, onCut, onDeleteClip, history, onDropMedia, durations, onRemoveGreen }: {
+  durations?: m.Durations;
+  onRemoveGreen?: (ranges: { start: number; end: number }[] | null) => void;
   onDropMedia: (d: MediaDrag, t: number, lane: string) => void;
   history: { canUndo: boolean; canRedo: boolean; undoCount: number; redoCount: number; undoLabel: string; redoLabel: string; onUndo: () => void; onRedo: () => void };
   bp: Blueprint; schema: Schema; video: VideoInfo | null; layout: m.Layout; t: number; setT: (t: number) => void; sel: string | null; setSel: (id: string | null) => void;
@@ -32,21 +34,45 @@ export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selC
   const drag = useRef<{ id: string; mode: "move" | "start" | "end"; x0: number; op: Op } | null>(null);
   const width = Math.max(300, dur * zoom + 40);
   useEffect(() => { const w = (scroller.current?.clientWidth ?? 900) - 160; if (video) setZoom(Math.max(8, Math.min(600, w / video.duration))); }, [video?.duration]);
-  const srcDur = video?.duration ?? 0;
+  const srcDur: m.Durations = durations ?? video?.duration ?? 0;
+  // several clips can be selected (Shift / Ctrl / Cmd + click) to remove the green screen of all of them at once
+  const [multi, setMulti] = useState<Set<string>>(new Set());
+  useEffect(() => { setMulti(ms => (selClip && ms.has(selClip) ? ms : new Set(selClip ? [selClip] : []))); }, [selClip]);
+  const reorder = useRef<{ id: string; x0: number; moved: boolean } | null>(null);
+  const [reorderX, setReorderX] = useState<number | null>(null);
+  const clipName = (c: m.Clip) => (c.source ? (bp.assets.find(a => a.id === c.source)?.path.split(/[\\/]/).pop() ?? c.source) : sourceName);
   const downClip = (e: React.PointerEvent, c: m.LaidClip) => {
-    e.stopPropagation(); setSel(null); setSelClip(c.id);
-    if (e.button !== 0) return;                                  // right-click: select only (the menu opens), never start a trim
+    e.stopPropagation(); setSel(null);
+    if (e.shiftKey || e.ctrlKey || e.metaKey) {                  // add to / take out of the selection
+      setMulti(ms => { const n = new Set(ms); if (n.has(c.id) && n.size > 1) n.delete(c.id); else n.add(c.id); return n; });
+      setSelClip(c.id); return;
+    }
+    if (e.button !== 0) { if (!multi.has(c.id)) setMulti(new Set([c.id])); setSelClip(c.id); return; }   // right-click: keep a multi-selection (the menu acts on it), never start a trim
+    setMulti(new Set([c.id])); setSelClip(c.id);
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const side = e.clientX - r.left < 8 ? "start" : r.right - e.clientX < 8 ? "end" : null;
-    if (!side) return;
-    clipDrag.current = { id: c.id, side, x0: e.clientX, edge0: side === "start" ? c.srcStart : c.srcEnd };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    if (!side) { reorder.current = { id: c.id, x0: e.clientX, moved: false }; return; }   // the middle of a clip: drag it to another place
+    clipDrag.current = { id: c.id, side, x0: e.clientX, edge0: side === "start" ? c.srcStart : c.srcEnd };
   };
   const moveClipDrag = (e: React.PointerEvent) => {
+    const ro = reorder.current;
+    if (ro) { if (Math.abs(e.clientX - ro.x0) > 6) { ro.moved = true; setReorderX(e.clientX - ro.x0); } return; }
     const d = clipDrag.current; if (!d) return;
     const target = d.edge0 + (e.clientX - d.x0) / zoom;
     edit(b => m.trimClip(b, d.id, d.side, target, srcDur, fps), `trim:${d.id}:${d.side}`);
   };
+  const upClip = (e: React.PointerEvent) => {
+    clipDrag.current = null;
+    const ro = reorder.current; reorder.current = null; setReorderX(null);
+    if (!ro || !ro.moved) return;
+    const c = layout.clips.find(x => x.id === ro.id); if (!c) return;
+    const centre = (c.tStart + c.tEnd) / 2 + (e.clientX - ro.x0) / zoom;
+    const others = layout.clips.filter(x => x.id !== ro.id);
+    const idx = others.filter(x => (x.tStart + x.tEnd) / 2 < centre).length;
+    edit(b => m.moveClipTo(b, ro.id, idx, srcDur, fps));
+  };
+  const selRanges = (ids: Set<string>) => layout.clips.filter(c => ids.has(c.id)).map(c => ({ start: c.tStart, end: c.tEnd }));
 
   const lanes = useMemo(() => {
     const res: Record<string, { op: Op; lane: number }[]> = {};
@@ -131,7 +157,8 @@ export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selC
             const nl = Math.max(1, ...items.map(i => i.lane + 1));
             return (
               <div className="tl-row" key={tr.id} style={{ height: 8 + nl * 28 }}>
-                <div className="tl-label"><Icon n={tr.icon} size={14} /> {tr.label}</div>
+                <div className="tl-label"><Icon n={tr.icon} size={14} /> {tr.label}
+                  {tr.id === "video" && onRemoveGreen && video && <button className="tl-mini" onClick={() => onRemoveGreen(null)} title="Remove the green screen from all clips (one key over the whole Video track)" aria-label="Remove the green screen from all clips"><Icon n="wand" size={12} /></button>}</div>
                 <div className={"tl-lane" + (dropLane === tr.id ? " dropok" : "")} style={{ width }}
                   onDragOver={e => { if (e.dataTransfer.types.includes(MEDIA_MIME)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; if (dropLane !== tr.id) setDropLane(tr.id); } }}
                   onDragLeave={() => setDropLane(l => (l === tr.id ? "" : l))}
@@ -141,19 +168,25 @@ export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selC
                     try { onDropMedia(JSON.parse(raw) as MediaDrag, m.xToTime(e.clientX - r.left, zoom, fps, dur), tr.id); } catch { /* not ours */ }
                   }} onPointerDown={e => { setSel(null); setSelClip(null); seek(e, e.currentTarget as HTMLElement); }}>
                   {tr.id === "video" && video && layout.clips.map((c, i) => (
-                    <div key={c.id} className={`clip source footage ${selClip === c.id ? "sel" : ""}`} style={{ left: c.tStart * zoom, width: Math.max(10, (c.tEnd - c.tStart) * zoom - 1), top: 4 }}
-                      title={`${c.label || sourceName} · source ${m.formatTime(c.srcStart, fps).slice(3)} – ${m.formatTime(c.srcEnd, fps).slice(3)} · drag an edge to trim`}
-                      onPointerDown={e => downClip(e, c)} onPointerMove={moveClipDrag} onPointerUp={() => { clipDrag.current = null; }}
-                      onContextMenu={e => { setSel(null); setSelClip(c.id); const inside = t > c.tStart + 1 / fps && t < c.tEnd - 1 / fps; const n = layout.clips.length;
+                    <div key={c.id} className={`clip source footage ${c.source ? "other" : ""} ${selClip === c.id || (multi.size > 1 && multi.has(c.id)) ? "sel" : ""}`} style={{ left: c.tStart * zoom + (reorderX !== null && reorder.current?.id === c.id ? reorderX : 0), width: Math.max(10, (c.tEnd - c.tStart) * zoom - 1), top: 4, zIndex: reorder.current?.id === c.id ? 5 : undefined }}
+                      title={`${c.label || clipName(c)} · ${m.formatTime(c.srcStart, fps).slice(3)} – ${m.formatTime(c.srcEnd, fps).slice(3)} of its video · drag an edge to trim, the middle to move it · Shift+click to select several`}
+                      onPointerDown={e => downClip(e, c)} onPointerMove={moveClipDrag} onPointerUp={upClip}
+                      onContextMenu={e => { setSel(null); if (!multi.has(c.id)) { setMulti(new Set([c.id])); } setSelClip(c.id); const inside = t > c.tStart + 1 / fps && t < c.tEnd - 1 / fps; const n = layout.clips.length;
+                        const many = multi.has(c.id) && multi.size > 1;
                         openContextMenu(e, [
+                          ...(onRemoveGreen ? [
+                            { label: "Remove the green screen from all clips", icon: "wand", hint: "One key over the whole Video track: every clip, now and later", onClick: () => onRemoveGreen(null) },
+                            many ? { label: `Remove the green screen from the ${multi.size} selected clips`, icon: "wand", onClick: () => onRemoveGreen(selRanges(multi)) }
+                                 : { label: "Remove the green screen from this clip", icon: "wand", onClick: () => onRemoveGreen(selRanges(new Set([c.id]))) },
+                            { sep: true, label: "" }] : []),
                           { label: "Cut at playhead", icon: "scissors", disabled: !inside, hint: inside ? "Split this clip at the playhead (C)" : "Move the playhead inside this clip first", onClick: onCut },
-                          { label: "Duplicate clip", icon: "copy", onClick: () => { if (!video) return; const r = m.duplicateClip(bp, c.id, video.duration, fps); if (r.id) { edit(() => r.bp); setSelClip(r.id); } } },
-                          { label: "Move earlier", disabled: i === 0, onClick: () => video && edit(b => m.moveClip(b, c.id, -1, video.duration, fps)) },
-                          { label: "Move later", disabled: i === n - 1, onClick: () => video && edit(b => m.moveClip(b, c.id, 1, video.duration, fps)) },
+                          { label: "Duplicate clip", icon: "copy", onClick: () => { const r = m.duplicateClip(bp, c.id, srcDur, fps); if (r.id) { edit(() => r.bp); setSelClip(r.id); } } },
+                          { label: "Move earlier", disabled: i === 0, onClick: () => edit(b => m.moveClip(b, c.id, -1, srcDur, fps)) },
+                          { label: "Move later", disabled: i === n - 1, onClick: () => edit(b => m.moveClip(b, c.id, 1, srcDur, fps)) },
                           { sep: true, label: "" },
                           { label: n < 2 ? "Delete clip (the only clip stays)" : "Delete clip", icon: "trash", danger: true, disabled: n < 2, hint: n < 2 ? "A project keeps at least one clip. Cut it first, then delete the part you do not want." : "Later footage and effects move earlier (Del)", onClick: () => onDeleteClip(c.id) },
                         ]); }}>
-                      <i className="handle l" /><Icon n="film" size={12} /><span>{layout.cut ? (c.label || `${sourceName} · ${m.formatTime(c.srcStart, fps).slice(3, 8)}–${m.formatTime(c.srcEnd, fps).slice(3, 8)}`) : sourceName}</span><i className="handle r" />
+                      <i className="handle l" /><Icon n="film" size={12} /><span>{layout.cut ? (c.label || `${clipName(c)} · ${m.formatTime(c.srcStart, fps).slice(3, 8)}–${m.formatTime(c.srcEnd, fps).slice(3, 8)}`) : sourceName}</span><i className="handle r" />
                     </div>))}
                   {tr.id === "video" && layout.cut && layout.clips.slice(1).map(c => <i key={"cut" + c.id} className="cutmark" style={{ left: c.tStart * zoom - 1 }} />)}
                   {tr.id === "audio" && video?.has_audio && items.length === 0 && <div className="clip source audio" style={{ left: 0, width: dur * zoom, top: 4 }}><Icon n="audio" size={12} /> Source audio{layout.cut ? " (follows the cuts)" : ""}</div>}

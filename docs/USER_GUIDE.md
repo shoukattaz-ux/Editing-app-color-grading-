@@ -340,6 +340,22 @@ While you drag a slider, the picture first shows a **fast, smaller frame** (the 
 
 On the test clips here a fast frame took about 0.3 to 0.5 s, against about 0.5 to 1.5 s for the exact frame. Your computer will differ.
 
+## Several green-screen videos on one track (and their backgrounds)
+
+You can put **several videos one after another on the Video track**, for example three green-screen takes:
+
+- **Add a video:** drag it from the Media bin onto the **Video** track, or right-click it in the Media bin and choose **Add to the Video track**. It lands at the nearest clip edge (never inside another clip) with its full length and **its own sound**. Later effects move along.
+- **Fitted to the first clip:** every clip takes the size and frame rate of the **first** clip on the track (scaled to fill the picture, so there are no black bars to key).
+- **Edit clips:** drag a clip's **edge** to trim it (within its own video), drag its **middle** to move it, press **C** to cut it at the playhead, **Delete** to remove it. Each clip shows its own file name.
+- **Remove the green from all clips at once:** the **wand** button on the Video track, or right-click a clip → **Remove the green screen from all clips**. This adds one key over the whole track (the *Best* screen key, which finds the screen colour itself), so it also covers clips you add later. A second click does not add a second key.
+- **Only some clips:** **Shift+click** (or Ctrl+click) clips to select several, then right-click → **Remove the green screen from the N selected clips**. Neighbouring clips share one key. Fine-tune any key in its card on the right.
+- **Backgrounds:** drop several pictures or videos on the **Background** track. A **video** background keeps its own length; a picture gets 5 seconds (drag its edges to change it). Whichever background is under a green-screen clip at a moment is that clip's background at that moment.
+- **Original view:** plays all the clips joined together.
+
+How it works and its cost: the clips are joined into one cached "timeline video" (each clip is prepared once, so trimming or moving one clip only redoes that clip), and every effect works on it exactly as on a single video. The first preview or export after adding a clip waits a little while the clip is prepared. **Edit this video** in the Media bin still starts over with one video.
+
+In a blueprint, a clip names its video with `"source": "<asset id>"`, and a keying operation without `end` covers every clip.
+
 ## Many coloured light boxes
 
 In **Studio Look → Colour lights** you can draw up to **six boxes** on the preview. Each box has its own colour and side (the light comes from the left, right, top or bottom of that box), its own reach, strength and soft edge, and it lights the **subject only, and only inside itself**. The background is never touched.

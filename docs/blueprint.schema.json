@@ -111,7 +111,7 @@
       "type": "array",
       "minItems": 1,
       "maxItems": 500,
-      "description": "Optional cuts: the timeline is these ranges of the source video played back to back (no gaps). Omit to use the whole video. Operation times are on THIS cut timeline.",
+      "description": "Optional cuts: the timeline is these ranges of the source video played back to back (no gaps). Omit to use the whole video. Operation times are on THIS cut timeline. A clip with 'source' comes from another video of the project (an asset of type video): the Video track then holds several videos, fitted to the FIRST clip's size and frame rate, each with its own sound; one keying operation without 'end' removes the screen of every clip.",
       "items": {
         "type": "object",
         "required": [
@@ -151,6 +151,10 @@
           },
           "label": {
             "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "Optional: the id of a video asset this clip comes from (start/end are then times in THAT video). Omit for the project's own video."
           }
         },
         "additionalProperties": false

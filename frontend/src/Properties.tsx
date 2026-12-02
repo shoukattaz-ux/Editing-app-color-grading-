@@ -97,33 +97,35 @@ function ParamField({ name, spec, op, bp, t, fps, opLen, edit, setT }: {
     </div>);
 }
 
-function ClipPanel({ bp, video, layout, id, edit, t, onCut, onDeleteClip, onSelectClip }: {
-  bp: Blueprint; video: VideoInfo; layout: m.Layout; id: string; edit: Edit; t: number; onCut: () => void; onDeleteClip: () => void; onSelectClip: (id: string | null) => void;
+function ClipPanel({ bp, video, layout, id, edit, t, onCut, onDeleteClip, onSelectClip, durations }: {
+  bp: Blueprint; video: VideoInfo; layout: m.Layout; id: string; edit: Edit; t: number; onCut: () => void; onDeleteClip: () => void; onSelectClip: (id: string | null) => void; durations?: m.Durations;
 }) {
   const c = layout.clips.find(x => x.id === id), fps = layout.fps;
+  const D: m.Durations = durations ?? video.duration;
+  const fileName = c?.source ? (bp.assets.find(a => a.id === c.source)?.path.split(/[\\/]/).pop() ?? c.source) : null;
   if (!c) return null;
   const i = layout.clips.indexOf(c), n = layout.clips.length, step = 1 / fps;
   const inside = Math.round(t * fps) > Math.round(c.tStart * fps) && Math.round(t * fps) < Math.round(c.tEnd * fps);
   return (
     <div className="props">
       <header className="props-head"><div><h3>Clip {i + 1} of {n}</h3><code>{c.id}</code></div></header>
-      <p className="muted">A piece of your original footage. Trim it, cut it, reorder it or delete it — the original file is never changed. Effects are timed on this cut timeline.</p>
+      <p className="muted">{fileName ? <>A piece of <b>{fileName}</b> (a video from your media, with its own sound). </> : <>A piece of your original footage. </>}Trim it, cut it, reorder it or delete it — the original file is never changed. Effects are timed on this cut timeline.</p>
       <label className="field"><span className="fl">name</span><input type="text" value={c.implicit ? "" : (c.label ?? "")} placeholder="optional label"
-        onChange={e => edit(b => m.labelClip(b, id, e.target.value, video.duration, fps), "label:" + id)} /></label>
+        onChange={e => edit(b => m.labelClip(b, id, e.target.value, D, fps), "label:" + id)} /></label>
       <div className="btn-row">
         <Btn icon="scissors" label="Cut at playhead" disabled={!inside} onClick={onCut} title="Split this clip at the playhead (C)" />
-        <Btn icon="copy" label="Duplicate" onClick={() => { const r = m.duplicateClip(bp, id, video.duration, fps); if (r.id) { edit(() => r.bp); onSelectClip(r.id); } }} title="Repeat this clip right after itself" />
-        <Btn label="◀ Earlier" disabled={i === 0} onClick={() => edit(b => m.moveClip(b, id, -1, video.duration, fps))} title="Move this clip before the previous one" />
-        <Btn label="Later ▶" disabled={i === n - 1} onClick={() => edit(b => m.moveClip(b, id, 1, video.duration, fps))} title="Move this clip after the next one" />
+        <Btn icon="copy" label="Duplicate" onClick={() => { const r = m.duplicateClip(bp, id, D, fps); if (r.id) { edit(() => r.bp); onSelectClip(r.id); } }} title="Repeat this clip right after itself" />
+        <Btn label="◀ Earlier" disabled={i === 0} onClick={() => edit(b => m.moveClip(b, id, -1, D, fps))} title="Move this clip before the previous one" />
+        <Btn label="Later ▶" disabled={i === n - 1} onClick={() => edit(b => m.moveClip(b, id, 1, D, fps))} title="Move this clip after the next one" />
         <Btn icon="trash" label="Delete" kind="danger" disabled={n < 2} onClick={onDeleteClip} title="Remove this clip; later footage and effects move earlier" />
       </div>
       <section>
         <h4>Source footage</h4>
         <div className="grid2">
           <label className="field"><span className="fl">in <em className="unit">(s)</em></span><input type="number" step={step} min={0} max={video.duration} value={+c.srcStart.toFixed(4)}
-            onChange={e => { const v = parseFloat(e.target.value); if (!isNaN(v)) edit(b => m.trimClip(b, id, "start", v, video.duration, fps), `clipin:${id}`); }} /></label>
+            onChange={e => { const v = parseFloat(e.target.value); if (!isNaN(v)) edit(b => m.trimClip(b, id, "start", v, D, fps), `clipin:${id}`); }} /></label>
           <label className="field"><span className="fl">out <em className="unit">(s)</em></span><input type="number" step={step} min={0} max={video.duration} value={+c.srcEnd.toFixed(4)}
-            onChange={e => { const v = parseFloat(e.target.value); if (!isNaN(v)) edit(b => m.trimClip(b, id, "end", v, video.duration, fps), `clipout:${id}`); }} /></label>
+            onChange={e => { const v = parseFloat(e.target.value); if (!isNaN(v)) edit(b => m.trimClip(b, id, "end", v, D, fps), `clipout:${id}`); }} /></label>
         </div>
         <p className="muted">Source {m.formatTime(c.srcStart, fps)} → {m.formatTime(c.srcEnd, fps)} of {video.duration.toFixed(2)} s</p>
       </section>
@@ -627,20 +629,20 @@ function MasterAmount({ op, spec, edit }: { op: Op; spec: ParamSpec; edit: Edit 
     </section>);
 }
 
-export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, selClip, edit, t, setT, issues, onReapply, onSelect, onSelectClip, onCut, onDeleteClip, importAsset, pickKey, onPickKey, plateNotes, keyDoctor, cameraNotes, hairNotes, floorNotes }: {
+export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, selClip, edit, t, setT, issues, onReapply, onSelect, onSelectClip, onCut, onDeleteClip, importAsset, pickKey, onPickKey, durations, plateNotes, keyDoctor, cameraNotes, hairNotes, floorNotes }: {
   floorNotes?: Record<string, { y: number; cut: boolean }>;
   hairNotes?: Record<string, { used: number; skipped: number }>;
   cameraNotes?: Record<string, CameraNote>;
   enhanceNotes?: Record<string, EnhanceNote>;
   api?: Api;
   keyDoctor?: (opId: string) => Promise<any>;
-  importAsset?: () => Promise<string | null>; pickKey?: string | null; onPickKey?: (id: string | null) => void; plateNotes?: Record<string, { used: number; rejected: number }>;
+  importAsset?: () => Promise<string | null>; pickKey?: string | null; onPickKey?: (id: string | null) => void; durations?: m.Durations; plateNotes?: Record<string, { used: number; rejected: number }>;
   bp: Blueprint; schema: Schema; video: VideoInfo | null; layout: m.Layout; sel: string | null; selClip: string | null; edit: Edit; t: number; setT: (t: number) => void; issues: Issue[];
   onReapply: () => void; onSelect: (id: string | null) => void; onSelectClip: (id: string | null) => void; onCut: () => void; onDeleteClip: () => void;
 }) {
   const op: Op | undefined = bp.operations.find(o => o.id === sel);
   const fps = layout.fps, dur = layout.duration;
-  if (!op && selClip && video) return <ClipPanel bp={bp} video={video} layout={layout} id={selClip} edit={edit} t={t} onCut={onCut} onDeleteClip={onDeleteClip} onSelectClip={onSelectClip} />;
+  if (!op && selClip && video) return <ClipPanel bp={bp} video={video} layout={layout} id={selClip} edit={edit} t={t} onCut={onCut} onDeleteClip={onDeleteClip} onSelectClip={onSelectClip} durations={durations} />;
   if (!op) return <OutputPanel bp={bp} edit={edit} video={video} layout={layout} />;
   const spec: OpSpec | undefined = schema.operations[op.type];
   const mine = issues.filter(i => i.op_id === op.id);

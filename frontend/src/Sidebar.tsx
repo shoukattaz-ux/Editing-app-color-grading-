@@ -15,6 +15,8 @@ export const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "ready", label: "Ready-made", icon: "bolt" }, { id: "effects", label: "Effects", icon: "wand" }, { id: "backgrounds", label: "Backgrounds", icon: "image" }, { id: "color", label: "Color", icon: "color" }, { id: "scopes", label: "Scopes", icon: "scope" }, { id: "assets", label: "Assets", icon: "layers" },
 ];
 export interface Ctx {
+  /** put a video on the Video track as a clip (at timeline time `at`) */
+  addClip?: (d: { src: "asset" | "source"; kind: "image" | "video" | "lut"; path: string; name: string; duration?: number }, at: number) => void;
   api: Api; project: ProjectState; bp: Blueprint; schema: Schema; video: VideoInfo | null; duration: number; t: number; mode: string; playing: boolean; videoRef: React.RefObject<HTMLVideoElement>; edit: (fn: (b: Blueprint) => Blueprint, key?: string) => void;
   setSel: (id: string | null) => void; askPath: (title: string, kind: "video" | "image" | "lut" | "any") => Promise<string | null>; toast: (msg: string, kind?: "ok" | "err") => void;
   reload: (p: ProjectState) => void; issues: Issue[]; report: Validation | null; executeBlueprint: (bp: Blueprint, how?: ExecOptions) => Promise<void>; selClip: string | null; layout: m.Layout; setReport: (v: Validation | null) => void;

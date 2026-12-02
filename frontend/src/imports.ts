@@ -27,17 +27,18 @@ export async function importAssetPath(ctx: Ctx, p: string): Promise<string | nul
 }
 
 /** add a background_replacement over the current selection range using an asset (or a colour) */
-export function addBackground(ctx: Ctx, assetId?: string, at?: number) {
+/** len = the background's own length (a video background keeps its length; a picture gets 5 s) */
+export function addBackground(ctx: Ctx, assetId?: string, at?: number, len?: number) {
   const spec = ctx.schema.operations["background_replacement"];
   const d = ctx.duration || ctx.video?.duration || 5;
-  const a = m.snap(Math.min(at ?? ctx.t, Math.max(0, d - 1)), ctx.video?.fps ?? 30), b = Math.min(d, m.snap(a + Math.min(5, d), ctx.video?.fps ?? 30));
+  const a = m.snap(Math.min(at ?? ctx.t, Math.max(0, d - 1)), ctx.video?.fps ?? 30), b = Math.min(d, m.snap(a + (len && len > 0 ? len : Math.min(5, d)), ctx.video?.fps ?? 30));
   let id = "";
   // only ONE background can be active at a time: if one already covers this time, change it instead of stacking a second one (which would be a conflict)
   const here = ctx.bp.operations.find(o => o.type === "background_replacement" && o.enabled !== false && o.start < b && (o.end ?? d) > a);
   const fpsv = ctx.video?.fps ?? 30;
   if (here && at !== undefined && a > here.start + 1 / fpsv) {
     // dropped at a later point: the old background ends there and the new one takes over from that point (never two at once)
-    const end = Math.max(b, here.end ?? d);
+    const end = len && len > 0 ? b : Math.max(b, here.end ?? d);          // a video background keeps its own length; a picture fills up to where the old one ended
     ctx.edit(bp => { const cut = m.setOpTime(bp, here.id, here.start, a); const r = m.addOp(cut, spec, a, end); id = r.id; return m.setParam(r.bp, r.id, assetId ? "asset_id" : "color", assetId ?? "#101820"); });
     setTimeout(() => ctx.setSel(id), 0);
     ctx.toast("New background from this point on; the previous one ends here");
@@ -90,9 +91,9 @@ export function applyLut(ctx: Ctx, item: { path: string; kind: string; name: str
 }
 
 /** a stored background (picture or video) from the bin -> a background layer at `at` seconds */
-export function useBackgroundItem(ctx: Ctx, item: { path: string; kind: string; name: string }, at?: number) {
+export function useBackgroundItem(ctx: Ctx, item: { path: string; kind: string; name: string; duration?: number }, at?: number) {
   if (!ctx.video) { ctx.toast("Import a source video first, then use this background", "err"); return; }
-  addBackground(ctx, ensureAsset(ctx, item), at);
+  addBackground(ctx, ensureAsset(ctx, item), at, item.kind === "video" ? item.duration : undefined);
 }
 
 

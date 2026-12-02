@@ -10,7 +10,8 @@ export interface Op {
   keyframes?: Record<string, Keyframe[]>;
 }
 export interface Asset { id: string; type: string; path: string }
-export interface Clip { id: string; start: number; end: number; label?: string }
+/** a piece of the Video track. `source` = a video in the project's media (an asset id); none = the project's own video */
+export interface Clip { id: string; start: number; end: number; label?: string; source?: string }
 export interface Blueprint {
   blueprint_version: string; project?: { name?: string; source_video?: string };
   output?: Record<string, any>; assets: Asset[]; operations: Op[]; clips?: Clip[]; [k: string]: any;
@@ -158,17 +159,27 @@ export interface Layout { clips: LaidClip[]; duration: number; frames: number; c
 /** output-grid fps used for all frame snapping (same rule as the backend: numeric output.fps, else the source's) */
 export const gridFps = (bp: Blueprint, srcFps: number) => (typeof bp.output?.fps === "number" ? bp.output.fps : srcFps);
 
+/** the length of every video a clip can come from: the project's own video (`main`) and the media videos by asset id.
+ *  A plain number = only the project's own video is known (a clip of another video is then not clamped to its file). */
+export type Durations = number | { main: number; of: Record<string, number> };
+export const durationOf = (d: Durations, source?: string): number =>
+  typeof d === "number" ? (source ? Infinity : d) : source ? (d.of[source] ?? Infinity) : d.main;
+const mainDuration = (d: Durations) => (typeof d === "number" ? d : d.main);
+/** does the Video track hold another video than the project's own? */
+export const isMultiSource = (bp: Blueprint) => !!bp.clips?.some(c => c.source);
+
 /** timeline layout: the clips back to back. No clips = one implicit clip covering the whole source. */
-export function layoutClips(bp: Blueprint, srcDuration: number, fps: number): Layout {
-  const srcFrames = Math.round(srcDuration * fps);
-  const raw: Clip[] = bp.clips && bp.clips.length ? bp.clips : [{ id: "clip_001", start: 0, end: srcDuration }];
+export function layoutClips(bp: Blueprint, srcDuration: Durations, fps: number): Layout {
+  const mainDur = mainDuration(srcDuration);
+  const raw: Clip[] = bp.clips && bp.clips.length ? bp.clips : [{ id: "clip_001", start: 0, end: mainDur }];
   let off = 0;
   const clips: LaidClip[] = raw.map(c => {
-    const sf = Math.max(0, Math.round(c.start * fps)), ef = Math.min(srcFrames, Math.max(sf + 1, Math.round((c.end ?? srcDuration) * fps)));
+    const srcFrames = Math.round(durationOf(srcDuration, c.source) * fps);
+    const sf = Math.max(0, Math.round(c.start * fps)), ef = Math.min(srcFrames, Math.max(sf + 1, Math.round((c.end ?? durationOf(srcDuration, c.source)) * fps)));
     const n = ef - sf, lc: LaidClip = { ...c, sf, ef, srcStart: sf / fps, srcEnd: ef / fps, tStart: off / fps, tEnd: (off + n) / fps, implicit: !(bp.clips && bp.clips.length) };
     off += n; return lc;
   });
-  const cut = !(clips.length === 1 && clips[0].sf === 0 && clips[0].ef >= srcFrames);
+  const cut = !(clips.length === 1 && !clips[0].source && clips[0].sf === 0 && clips[0].ef >= Math.round(mainDur * fps));
   return { clips, duration: off / fps, frames: off, cut, fps };
 }
 /** which clip is at timeline time t, and the source time it shows */
@@ -183,7 +194,7 @@ export function timelineToSource(l: Layout, t: number): { index: number; src: nu
   const last = l.clips[l.clips.length - 1]; return { index: l.clips.length - 1, src: (last.ef - 1) / l.fps };
 }
 
-const toClips = (l: Layout): Clip[] => l.clips.map(c => ({ id: c.id, start: c.sf / l.fps, end: c.ef / l.fps, ...(c.label ? { label: c.label } : {}) }));
+const toClips = (l: Layout): Clip[] => l.clips.map(c => ({ id: c.id, start: c.sf / l.fps, end: c.ef / l.fps, ...(c.label ? { label: c.label } : {}), ...(c.source ? { source: c.source } : {}) }));
 const withClips = (bp: Blueprint, clips: Clip[]): Blueprint => ({ ...bp, clips });
 export function uniqueClipId(bp: Blueprint, l: Layout): string {
   const used = new Set([...(bp.clips ?? []).map(c => c.id), ...l.clips.map(c => c.id)]);
@@ -221,7 +232,7 @@ export function rippleInsert(ops: Op[], t: number, len: number, fps: number, att
 }
 
 /** split the clip under timeline time t into two (no change to the picture; effects keep their times) */
-export function cutAt(bp: Blueprint, t: number, srcDuration: number, fps: number): { bp: Blueprint; ids?: [string, string] } {
+export function cutAt(bp: Blueprint, t: number, srcDuration: Durations, fps: number): { bp: Blueprint; ids?: [string, string] } {
   const l = layoutClips(bp, srcDuration, fps);
   const f = Math.round(t * fps);
   let off = 0;
@@ -229,7 +240,7 @@ export function cutAt(bp: Blueprint, t: number, srcDuration: number, fps: number
     const n = c.ef - c.sf;
     if (f > off && f < off + n) {
       const cs = toClips(l), i = l.clips.indexOf(c), cut = c.sf + (f - off), nid = uniqueClipId(bp, l);
-      cs.splice(i, 1, { ...cs[i], end: cut / fps }, { id: nid, start: cut / fps, end: c.ef / fps });
+      cs.splice(i, 1, { ...cs[i], end: cut / fps }, { id: nid, start: cut / fps, end: c.ef / fps, ...(c.source ? { source: c.source } : {}) });
       return { bp: withClips(bp, cs), ids: [cs[i].id, nid] };
     }
     off += n;
@@ -237,17 +248,17 @@ export function cutAt(bp: Blueprint, t: number, srcDuration: number, fps: number
   return { bp };                                  // at a boundary/edge: nothing to cut
 }
 /** remove a clip (ripple: later footage and effects move earlier). The last clip cannot be removed. */
-export function deleteClip(bp: Blueprint, id: string, srcDuration: number, fps: number): { bp: Blueprint; removedOps: string[] } {
+export function deleteClip(bp: Blueprint, id: string, srcDuration: Durations, fps: number): { bp: Blueprint; removedOps: string[] } {
   const l = layoutClips(bp, srcDuration, fps), c = l.clips.find(x => x.id === id);
   if (!c || l.clips.length < 2) return { bp, removedOps: [] };
   const r = rippleRemove(bp.operations, c.tStart, c.tEnd - c.tStart, fps);
   return { bp: { ...withClips(bp, toClips(l).filter(x => x.id !== id)), operations: r.ops }, removedOps: r.removed };
 }
 /** change a clip's source in- or out-point (frame-snapped, clamped to the source and to >= 1 frame). Effects ripple. */
-export function trimClip(bp: Blueprint, id: string, side: "start" | "end", srcTime: number, srcDuration: number, fps: number): Blueprint {
+export function trimClip(bp: Blueprint, id: string, side: "start" | "end", srcTime: number, srcDuration: Durations, fps: number): Blueprint {
   const l = layoutClips(bp, srcDuration, fps), c = l.clips.find(x => x.id === id);
   if (!c) return bp;
-  const srcFrames = Math.round(srcDuration * fps);
+  const srcFrames = Math.round(durationOf(srcDuration, c.source) * fps);
   let sf = c.sf, ef = c.ef;
   if (side === "start") sf = Math.min(ef - 1, Math.max(0, Math.round(srcTime * fps)));
   else ef = Math.max(sf + 1, Math.min(srcFrames, Math.round(srcTime * fps)));
@@ -260,29 +271,49 @@ export function trimClip(bp: Blueprint, id: string, side: "start" | "end", srcTi
   return { ...withClips(bp, cs), operations: ops };
 }
 /** duplicate a clip right after itself (a repeated take); later effects move later */
-export function duplicateClip(bp: Blueprint, id: string, srcDuration: number, fps: number): { bp: Blueprint; id?: string } {
+export function duplicateClip(bp: Blueprint, id: string, srcDuration: Durations, fps: number): { bp: Blueprint; id?: string } {
   const l = layoutClips(bp, srcDuration, fps), i = l.clips.findIndex(x => x.id === id);
   if (i < 0) return { bp };
   const nid = uniqueClipId(bp, l), cs = toClips(l), c = l.clips[i];
-  cs.splice(i + 1, 0, { id: nid, start: c.sf / fps, end: c.ef / fps });
+  cs.splice(i + 1, 0, { id: nid, start: c.sf / fps, end: c.ef / fps, ...(c.source ? { source: c.source } : {}) });
   return { bp: { ...withClips(bp, cs), operations: rippleInsert(bp.operations, c.tEnd, c.tEnd - c.tStart, fps, false) }, id: nid };
 }
 /** swap a clip with its neighbour. Effects keep their *timeline* times (they do not follow the footage). */
-export function moveClip(bp: Blueprint, id: string, dir: -1 | 1, srcDuration: number, fps: number): Blueprint {
+export function moveClip(bp: Blueprint, id: string, dir: -1 | 1, srcDuration: Durations, fps: number): Blueprint {
   const l = layoutClips(bp, srcDuration, fps), i = l.clips.findIndex(x => x.id === id), j = i + dir;
   if (i < 0 || j < 0 || j >= l.clips.length) return bp;
   const cs = toClips(l); [cs[i], cs[j]] = [cs[j], cs[i]];
   return withClips(bp, cs);
 }
+/** put a clip of a video (`source` = its asset id; none = the project's own video) on the Video track at timeline time t: at the nearest clip edge,
+ *  so it never lands inside another clip. Later footage and effects move later by its length. */
+export function insertClip(bp: Blueprint, source: string | undefined, srcStart: number, srcEnd: number, t: number, srcDuration: Durations, fps: number): { bp: Blueprint; id?: string } {
+  const l = layoutClips(bp, srcDuration, fps);
+  const sf = Math.max(0, Math.round(srcStart * fps)), ef = Math.max(sf + 1, Math.round(srcEnd * fps));
+  let i = l.clips.findIndex(c => t < (c.tStart + c.tEnd) / 2);               // before the first clip whose middle is after t
+  if (i < 0) i = l.clips.length;
+  const at = i < l.clips.length ? l.clips[i].tStart : l.duration;
+  const nid = uniqueClipId(bp, l), cs = toClips(l);
+  cs.splice(i, 0, { id: nid, start: sf / fps, end: ef / fps, ...(source ? { source } : {}) });
+  return { bp: { ...withClips(bp, cs), operations: rippleInsert(bp.operations, at, (ef - sf) / fps, fps, false) }, id: nid };
+}
+/** move a clip to another place in the order (0 = first). Effects keep their timeline times. */
+export function moveClipTo(bp: Blueprint, id: string, index: number, srcDuration: Durations, fps: number): Blueprint {
+  const l = layoutClips(bp, srcDuration, fps), i = l.clips.findIndex(x => x.id === id);
+  const j = Math.max(0, Math.min(l.clips.length - 1, index));
+  if (i < 0 || i === j) return bp;
+  const cs = toClips(l); const [c] = cs.splice(i, 1); cs.splice(j, 0, c);
+  return withClips(bp, cs);
+}
 /** a project whose only clip is the whole source is stored without 'clips' */
-export const simplifyClips = (bp: Blueprint, srcDuration: number, fps: number): Blueprint => {
+export const simplifyClips = (bp: Blueprint, srcDuration: Durations, fps: number): Blueprint => {
   if (!bp.clips) return bp;
   const l = layoutClips(bp, srcDuration, fps);
   if (l.cut) return bp;
   const { clips: _c, ...rest } = bp; return rest as Blueprint;
 };
 
-export function labelClip(bp: Blueprint, id: string, label: string, srcDuration: number, fps: number): Blueprint {
+export function labelClip(bp: Blueprint, id: string, label: string, srcDuration: Durations, fps: number): Blueprint {
   const l = layoutClips(bp, srcDuration, fps);
   if (!l.clips.some(c => c.id === id)) return bp;
   return withClips(bp, toClips(l).map(c => c.id === id ? (label ? { ...c, label } : { id: c.id, start: c.start, end: c.end }) : c));

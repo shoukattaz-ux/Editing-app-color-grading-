@@ -266,9 +266,33 @@ def create_app(token: str | None = None, data_dir: str | None = None) -> FastAPI
         blueprint: Any
 
     def _prep(bp: Any):
+        """parse + plan a blueprint. When the Video track holds clips of several videos, the plan is made on the joined 'timeline video' (evp/sequence.py),
+        so every effect works as before; prep.source is the video the engine must read, prep.seq the sequence (built by _src only when needed)."""
+        from . import sequence
+        from .blueprint import Report
+        from .engine import Prepared
         p = st.need_project()
         if p.data.get("photo"): bp = photo.whole_clip(bp)                       # a photo has no timeline: effects cover the whole clip
-        return prepare(bp, st.source, st.policy(), p.root, st.video)
+        if sequence.is_multi(bp):
+            seq, errs = sequence.plan(bp, st.source, st.policy(), p.root, p.cache_dir)
+            if errs:
+                rep = Report()
+                for code, msg, path in errs: rep.err(code, msg, None, path)
+                pr = Prepared(rep, None, None); pr.source, pr.seq = None, None; return pr
+            pr = prepare(sequence.without_clips(bp), str(seq.path), st.policy(), p.root, seq.video)
+            pr.source, pr.seq = str(seq.path), seq
+            return pr
+        pr = prepare(bp, st.source, st.policy(), p.root, st.video)
+        pr.source, pr.seq = st.source, None
+        return pr
+
+    def _src(prep) -> str:
+        """the video the engine reads for this plan: the project's video, or the joined timeline video (built now if it is not there yet)"""
+        from . import sequence
+        if getattr(prep, "seq", None) is not None:
+            try: return sequence.ensure(prep.seq)
+            except RuntimeError as e: raise HTTPException(500, str(e))
+        return st.source
 
     @app.post("/api/blueprint/validate", dependencies=[api()])
     def validate(b: Validate):
@@ -306,13 +330,14 @@ def create_app(token: str | None = None, data_dir: str | None = None) -> FastAPI
             raise HTTPException(422, {"errors": [i.message for i in prep.report.errors]})
         try:
             if b.view is not None and b.view not in ("alpha", "edge", "red", "white", "grey", "checker"): raise HTTPException(422, {"errors": ["unknown view"]})
-            ckey = _frame_key(prep.plan, st.source, b)
+            src = _src(prep)
+            ckey = _frame_key(prep.plan, src, b)
             if ckey in _FRAMES:                                                  # the same picture again (scrubbing back, undo, toggling): instant
                 _FRAMES.move_to_end(ckey); return _FRAMES[ckey]
             from .engine import preview_width
             w = preview_width(prep.plan, b.width)                                 # long side, never above the output size
             plan = draft_plan(prep.plan, min(960, w or 960)) if b.draft else prep.plan
-            png = render_frame(plan, st.source, b.t, w, str(st.project.cache_dir), view=b.view)
+            png = render_frame(plan, src, b.t, w, str(st.project.cache_dir), view=b.view)
         except ValueError as e:
             raise HTTPException(422, {"errors": [str(e)]})
         except RuntimeError as e:
@@ -452,8 +477,9 @@ def create_app(token: str | None = None, data_dir: str | None = None) -> FastAPI
         prep = _prep(b.blueprint)
         if not prep.plan:
             raise HTTPException(422, {"errors": [{"code": i.code, "message": i.message, "op_id": i.op_id} for i in prep.report.errors]})
+        src = _src(prep)
         if b.preset == "proxy":
-            key = hashlib.sha1(json.dumps([b.blueprint, st.source, os.path.getmtime(st.source), b.t_start, b.t_end], sort_keys=True).encode()).hexdigest()[:16]
+            key = hashlib.sha1(json.dumps([b.blueprint, src, os.path.getmtime(src), b.t_start, b.t_end], sort_keys=True).encode()).hexdigest()[:16]
             out = p.cache_dir / f"proxy_{key}.mp4"
             if out.is_file():
                 return {"cached": True, "output": f"cache/{out.name}", "job": None}
@@ -476,7 +502,7 @@ def create_app(token: str | None = None, data_dir: str | None = None) -> FastAPI
                 out = safe_output_path(p.exports_dir / f"{name}.{ext}", st.source, p.exports_dir)
             opts = RenderOptions(encoder=b.encoder, t_start=b.t_start, t_end=b.t_end)
             kind = "render"
-        job = Job(prep.plan, st.source, str(out), opts, str(p.cache_dir), kind)
+        job = Job(prep.plan, src, str(out), opts, str(p.cache_dir), kind)
         st.jobs.submit(job)
         return {"cached": False, "job": job.to_json(), "output": (str(out) if kind == "render" and b.out_dir and b.out_dir.strip() else f"{'cache' if kind == 'proxy' else 'exports'}/{out.name}")}
 
@@ -523,7 +549,7 @@ def create_app(token: str | None = None, data_dir: str | None = None) -> FastAPI
         base = apply_params("background_removal", {})[0]
         params = {**base, **{k: v for k, v in op.params.items() if k in base}}
         o = prep.plan.blueprint.output
-        res = diagnose(st.source, params, op.start_frame, op.end_frame, o.fps, o.width, o.height, prep.plan.edl)
+        res = diagnose(_src(prep), params, op.start_frame, op.end_frame, o.fps, o.width, o.height, prep.plan.edl)
         def covered(add: dict) -> bool:                              # an existing garbage rectangle already covers (>= 90 %) the strip the doctor would add
             q = add["params"]
             for mk in prep.plan.masks.get(op.id, []):
@@ -681,6 +707,27 @@ def create_app(token: str | None = None, data_dir: str | None = None) -> FastAPI
         return {"ok": True}
 
     # ---------------- media (range requests supported by FileResponse)
+    class SeqReq(BaseModel):
+        blueprint: Any
+
+    @app.post("/api/sequence", dependencies=[api()])
+    def sequence_video(b: SeqReq):
+        """build the joined timeline video when the Video track holds clips of several videos (for the Original view); {multi: false} otherwise"""
+        st.need_project()
+        prep = _prep(b.blueprint)
+        if getattr(prep, "seq", None) is None:
+            if not prep.report.ok: raise HTTPException(422, {"errors": [i.message for i in prep.report.errors]})
+            return {"multi": False}
+        return {"multi": True, "key": Path(_src(prep)).stem, "duration": prep.seq.video.duration}
+
+    @app.get("/api/media/sequence", dependencies=[api()])
+    def media_sequence(key: str):
+        from .sequence import SEQ_RE
+        if not SEQ_RE.match(key): raise HTTPException(422, "bad key")
+        f = st.need_project().cache_dir / "sequence" / f"{key}.mp4"
+        if not f.is_file(): raise HTTPException(404, "not built")
+        return FileResponse(f)
+
     @app.get("/api/media/source", dependencies=[api()])
     def media_source():
         if not st.source or not Path(st.source).is_file(): raise HTTPException(404, "no source")

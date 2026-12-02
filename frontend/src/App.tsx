@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { importAssetFile, importBackground, importVideoFile, applyLut, useBackgroundItem, useObjectItem, importObject } from "./imports";
+import { importAssetFile, importBackground, importVideoFile, applyLut, useBackgroundItem, useObjectItem, importObject, ensureAsset } from "./imports";
 import type { MediaDrag } from "./Media";
 import { Api, ApiError, JobState, ProjectState, BatchState, BenchState, ReportConfig, Validation, AiDevice, connection } from "./api";
 import * as m from "./model";
@@ -33,7 +33,11 @@ function Editor({ api }: { api: Api }) {
   const [hist, setHist] = useState<m.History<Blueprint>>(() => m.newHistory(m.emptyBlueprint()));
   const bp = hist.present;
   const srcFps = project?.video?.fps ?? 30;
-  const tl = useMemo(() => m.layoutClips(bp, project?.video?.duration ?? 0, m.gridFps(bp, srcFps)), [bp, project?.video?.duration, srcFps]);
+  // the length of every video in the project's media, so clips of other videos on the Video track are trimmed within their own file
+  const [mediaDur, setMediaDur] = useState<Record<string, number>>({});
+  const durs: m.Durations = useMemo(() => ({ main: project?.video?.duration ?? 0,
+    of: Object.fromEntries(bp.assets.filter(a => a.type === "video" && mediaDur[a.path] !== undefined).map(a => [a.id, mediaDur[a.path]])) }), [bp.assets, mediaDur, project?.video?.duration]);
+  const tl = useMemo(() => m.layoutClips(bp, durs, m.gridFps(bp, srcFps)), [bp, durs, srcFps]);
   const [sel, setSelRaw] = useState<string | null>(null);
   const [selClip, setSelClipRaw] = useState<string | null>(null);
   const setSel = useCallback((id: string | null) => { setSelRaw(id); if (id) setSelClipRaw(null); }, []);
@@ -120,17 +124,25 @@ function Editor({ api }: { api: Api }) {
   // ---- footage cutting (clips)
   const cutHere = useCallback(() => {
     const v = project?.video; if (!v || project?.photo) return;
-    const r = m.cutAt(bp, t, v.duration, tl.fps);
+    const r = m.cutAt(bp, t, durs, tl.fps);
     if (!r.ids) { toast("Move the playhead inside a clip to cut (not at its very start or end)", "err"); return; }
     edit(() => r.bp); setSelClip(r.ids[1]);
-  }, [bp, t, project?.video, tl.fps, edit, toast, setSelClip]);
+  }, [bp, t, project?.video, tl.fps, durs, edit, toast, setSelClip]);
   const removeClip = useCallback((id?: string | null) => {
     const v = project?.video, cid = id ?? selClip; if (!v || !cid) return;
     if (tl.clips.length < 2) { toast("A project needs at least one clip", "err"); return; }
-    const r = m.deleteClip(bp, cid, v.duration, tl.fps);
+    const r = m.deleteClip(bp, cid, durs, tl.fps);
     edit(() => r.bp); setSelClipRaw(null);
     toast(r.removedOps.length ? `Clip deleted; ${plural(r.removedOps.length, "effect")} that only belonged to it ${r.removedOps.length === 1 ? "was" : "were"} removed` : "Clip deleted");
-  }, [bp, selClip, project?.video, tl, edit, toast]);
+  }, [bp, selClip, project?.video, tl, durs, edit, toast]);
+
+  useEffect(() => {
+    if (!project || !api) return; let alive = true;
+    const need = bp.assets.some(a => a.type === "video" && mediaDur[a.path] === undefined);
+    if (!need) return;
+    api.mediaBin().then(b => { if (alive) setMediaDur(d => ({ ...d, ...Object.fromEntries((b.assets ?? []).filter(x => x.kind === "video" && typeof x.duration === "number").map(x => [x.path, x.duration as number])) })); }).catch(() => {});
+    return () => { alive = false; };
+  }, [api, project?.path, bp.assets]);
 
   // validate (debounced) + autosave (debounced) after every document change
   const first = useRef(true);
@@ -270,6 +282,19 @@ function Editor({ api }: { api: Api }) {
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
   }, [save, sel, selClip, edit, cutHere, removeClip, doUndo, doRedo, tl.duration, tl.fps]);
 
+  // the Original view of a Video track with clips of several videos plays the joined clips (built by the engine, cached)
+  const multi = m.isMultiSource(bp);
+  const seqKey = multi ? JSON.stringify([bp.clips, bp.assets]) : "";
+  const [seqUrl, setSeqUrl] = useState<{ key: string; url: string | null }>({ key: "", url: null });
+  useEffect(() => {
+    if (!multi || !project || !api) return; let alive = true;
+    const h = setTimeout(() => {
+      api.sequence({ blueprint_version: bp.blueprint_version, assets: bp.assets, clips: bp.clips, operations: [] } as Blueprint)
+        .then(r => { if (alive) setSeqUrl({ key: seqKey, url: r.multi && r.key ? api.sequenceUrl(r.key) : null }); }).catch(() => {});
+    }, 700);
+    return () => { alive = false; clearTimeout(h); };
+  }, [seqKey, project?.path]);
+
   if (fatal) return <Fatal title="Backend error">{fatal}</Fatal>;
   if (!schema) return <Fatal title="Starting…">Connecting to the processing engine.</Fatal>;
   if (!project) return <><Welcome api={api} onOpen={load} toast={toast} askPath={askPath} /><Toasts toasts={toasts} onClose={id => setToasts(ts => ts.filter(x => x.id !== id))} /><PathDialog dlg={pathDlg} close={() => setPathDlg(null)} /></>;
@@ -277,15 +302,64 @@ function Editor({ api }: { api: Api }) {
   const video = project.video;
   const stale = !proxy || proxy.key !== bpKey;
   const issues = [...(report?.errors ?? []), ...(report?.warnings ?? [])];
-  const ctx: Ctx = { api, project, bp, schema, video, duration: tl.duration, t, mode, playing, videoRef, edit, setSel, askPath, toast, reload: load, issues, report, executeBlueprint, setReport, selClip, layout: tl };
+  const ctx: Ctx = { api, project, bp, schema, video, duration: tl.duration, t, mode, playing, videoRef, edit, setSel, askPath, toast, reload: load, issues, report, executeBlueprint, setReport, selClip, layout: tl, addClip: (d, at) => { addVideoClip(d, at); } };
   // a card from the Media bin dropped on the timeline: backgrounds on the Background track, LUTs on the Effects track, source videos on the Video track
+  /** a video dropped on the Video track becomes a clip there (its whole length), at the nearest clip edge; it keeps its own sound */
+  const addVideoClip = async (d: MediaDrag, at: number) => {
+    if (d.kind !== "video") { toast(d.kind === "image" ? "A picture cannot be a clip: drop it on the Background track" : "Drop a LUT on the Effects track", "err"); return; }
+    const fps = tl.fps;
+    if (d.src === "source" && d.path === project?.source?.path) {                       // the project's own video again
+      const r = m.insertClip(bp, undefined, 0, project?.video?.duration ?? 0, at, durs, fps); edit(() => r.bp); if (r.id) setSelClip(r.id);
+      toast("Clip added"); return;
+    }
+    let id: string | null = bp.assets.find(a => a.path === d.path)?.id ?? null;
+    let path = d.path;
+    if (!id) {
+      if (d.src === "source") {                                                         // an earlier source video: copied into the project's media first
+        try { path = (await api.importAsset(d.path)).path; } catch (e: any) { toast(e.message, "err"); return; }
+        id = bp.assets.find(a => a.path === path)?.id ?? null;
+        if (!id) {
+          const base = (d.name.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_.-]+/g, "_").slice(0, 40) || "clip"); let n = 1; let nid = base;
+          while (bp.assets.some(a => a.id === nid)) nid = `${base}_${++n}`;
+          const asset = { id: nid, type: "video", path }; edit(b => m.addAsset(b, asset)); id = nid;
+        }
+      } else id = ensureAsset(ctx, d);
+    }
+    if (!id) return;
+    const len = d.duration ?? mediaDur[path] ?? (await api.mediaBin().then(b => (b.assets ?? []).find(x => x.path === path)?.duration).catch(() => undefined));
+    if (!len) { toast("Could not read the length of this video", "err"); return; }
+    setMediaDur(m0 => ({ ...m0, [path]: len }));
+    const D: m.Durations = { main: project?.video?.duration ?? 0, of: { ...(typeof durs === "number" ? {} : durs.of), [id]: len } };
+    const cid = id;
+    edit(b => m.insertClip(b, cid, 0, len, at, D, fps).bp);
+    toast(`'${d.name}' added as a clip with its own sound. To remove the green screen from all clips, right-click a clip or use the wand on the Video track.`);
+  };
+  /** remove the green screen: one key over the whole Video track (ranges = null), or one key per selected clip (neighbouring clips share one) */
+  const removeGreen = (ranges: { start: number; end: number }[] | null) => {
+    const spec = schema?.operations["background_removal"]; if (!spec) return;
+    const keyOps = bp.operations.filter(o => (o.type === "background_removal" || o.type === "chroma_key") && o.enabled !== false);
+    const fps = tl.fps, eps = 0.5 / fps;
+    if (!ranges) {
+      const all = keyOps.find(o => o.start <= eps && (o.end === undefined || o.end >= tl.duration - eps));
+      if (all) { setSel(all.id); toast("The green screen is already removed from every clip (this key covers the whole Video track)"); return; }
+    }
+    const want = (ranges ?? [{ start: 0, end: tl.duration }]).sort((a, b) => a.start - b.start)
+      .reduce<{ start: number; end: number }[]>((acc, r) => { const last = acc[acc.length - 1]; if (last && r.start <= last.end + eps) last.end = Math.max(last.end, r.end); else acc.push({ ...r }); return acc; }, [])
+      .filter(r => !keyOps.some(o => o.start <= r.start + eps && (o.end ?? Infinity) >= r.end - eps));         // already covered
+    if (!want.length) { toast("These clips already have their green screen removed"); return; }
+    let first = "";
+    edit(b => want.reduce((acc, r, i) => {
+      const x = m.addOp(acc, spec, r.start, r.end); if (i === 0) first = x.id;
+      return { ...x.bp, operations: x.bp.operations.map(o => o.id !== x.id ? o : ({ ...o, label: ranges ? "Remove green (selected clips)" : "Remove green (all clips)", parameters: { ...(o.parameters ?? {}), mode: "screen" },
+        ...(ranges ? {} : { start: 0, end: undefined }) })) };
+    }, b));
+    setTimeout(() => first && setSel(first), 0);
+    toast(ranges ? `Green screen removed from ${plural(want.length, "part")} of the track. Fine-tune it in the card on the right.` : "Green screen removed from every clip, including clips you add later. Add backgrounds on the Background track.");
+  };
   const onDropMedia = (d: MediaDrag, at: number, lane: string) => {
     if (d.kind === "lut") { if (lane !== "effects") { toast("Drop a LUT on the Effects track", "err"); return; } applyLut(ctx, d, at); return; }
-    if (d.src === "source") {
-      if (lane !== "video") { toast("Drop a source video on the Video track", "err"); return; }
-      if (d.path === project.source?.path) return;
-      api.setSource(d.path).then(p => { load(p); toast(`'${d.name}' is now the source video`); }).catch((e: any) => toast(e.message, "err")); return;
-    }
+    if (lane === "video") { addVideoClip(d, at); return; }
+    if (d.src === "source") { toast("Drop a video on the Video track (it becomes a clip there)", "err"); return; }
     if (lane === "layers") { useObjectItem(ctx, d, at); return; }                           // dropped on the Objects track: a second object
     if (lane !== "background") { toast("Drop a background on the Background track", "err"); return; }
     useBackgroundItem(ctx, d, at);
@@ -336,7 +410,7 @@ function Editor({ api }: { api: Api }) {
           <div className="recovery"><Icon n="check" /> Restored your work exactly as you left it{project.restored_at ? ` (${new Date(project.restored_at * 1000).toLocaleString()})` : ""}. It was auto-saved but not yet saved as a version.
             <Btn label="Save now" kind="primary" onClick={save} />
             <Btn label="Back to last saved version" onClick={async () => { try { load(await api.revert()); toast("Went back to the last saved version"); } catch (e: any) { toast(e.message, "err"); } }} /></div>)}
-        <Preview photo={!!project.photo} pick={pickKey ? { onPick: (hex: string) => { const id = pickKey; edit(b => { let nb = m.setParam(b, id, "key_color", hex); const o = nb.operations.find(x => x.id === id); if (o && o.parameters?.mode === "screen") nb = m.setParam(nb, id, "auto_screen", false); return nb; }); setPickKeyRaw(null); toast(`Screen colour ${hex} picked`); }, onCancel: () => setPickKeyRaw(null) } : null} objectBox={(() => {
+        <Preview photo={!!project.photo} original={multi ? { url: seqUrl.key === seqKey ? seqUrl.url : null } : undefined} pick={pickKey ? { onPick: (hex: string) => { const id = pickKey; edit(b => { let nb = m.setParam(b, id, "key_color", hex); const o = nb.operations.find(x => x.id === id); if (o && o.parameters?.mode === "screen") nb = m.setParam(nb, id, "auto_screen", false); return nb; }); setPickKeyRaw(null); toast(`Screen colour ${hex} picked`); }, onCancel: () => setPickKeyRaw(null) } : null} objectBox={(() => {
             if (!selLayer || !layerAspect || !video) return null;
             const q = selLayer.parameters ?? {}; const kfs = selLayer.keyframes ?? {};
             const rel = t - selLayer.start;                                               // time inside the object's own clip
@@ -366,12 +440,12 @@ function Editor({ api }: { api: Api }) {
           stale={stale} onUpdateProxy={() => { failedAuto.current.delete(bpKey); updateProxy(); }} auto={autoPreview} setAuto={setAutoPreview} proxyBusy={!!job && job.kind === "proxy" && ACTIVE.includes(job.state)} videoRef={videoRef} />
       </main>
       <div className="vhandle" onPointerDown={drag("right", -1)} />
-      <aside className="side right"><Properties pickKey={pickKey} onPickKey={setPickKey} api={api} enhanceNotes={enhanceNotes} floorNotes={floorNotes} hairNotes={hairNotes} cameraNotes={cameraNotes} keyDoctor={(id: string) => api.keyDoctor(bp, id)} importAsset={() => importAssetFile(ctx, "Import the clean plate (a video or picture of the EMPTY green screen)", "any")} plateNotes={plateNotes} bp={bp} schema={schema} video={video} layout={tl} sel={sel} selClip={selClip} edit={edit} t={t} setT={setT} issues={issues} onSelect={setSel} onSelectClip={setSelClip}
+      <aside className="side right"><Properties durations={durs} pickKey={pickKey} onPickKey={setPickKey} api={api} enhanceNotes={enhanceNotes} floorNotes={floorNotes} hairNotes={hairNotes} cameraNotes={cameraNotes} keyDoctor={(id: string) => api.keyDoctor(bp, id)} importAsset={() => importAssetFile(ctx, "Import the clean plate (a video or picture of the EMPTY green screen)", "any")} plateNotes={plateNotes} bp={bp} schema={schema} video={video} layout={tl} sel={sel} selClip={selClip} edit={edit} t={t} setT={setT} issues={issues} onSelect={setSel} onSelectClip={setSelClip}
           onCut={cutHere} onDeleteClip={() => removeClip()} onReapply={() => updateProxy()} /></aside>
 
       <div className="hhandle" style={{ gridColumn: "2 / -1", display: project.photo ? "none" : undefined }} onPointerDown={drag("bottom", -1)} />
       <div style={{ gridColumn: "1 / -1" }}>
-        {project.photo ? <PhotoStrip photo={project.photo} bp={bp} sel={sel} setSel={setSel} /> : <Timeline onDropMedia={onDropMedia} history={{ canUndo: hist.past.length > 0, canRedo: hist.future.length > 0, undoCount: hist.past.length, redoCount: hist.future.length, undoLabel: labelNext(hist, "undo"), redoLabel: labelNext(hist, "redo"), onUndo: doUndo, onRedo: doRedo }} bp={bp} schema={schema} video={video} layout={tl} t={t} setT={setT} sel={sel} setSel={setSel} selClip={selClip} setSelClip={setSelClip} edit={edit} issues={issues} zoom={zoom} setZoom={setZoom}
+        {project.photo ? <PhotoStrip photo={project.photo} bp={bp} sel={sel} setSel={setSel} /> : <Timeline durations={durs} onRemoveGreen={removeGreen} onDropMedia={onDropMedia} history={{ canUndo: hist.past.length > 0, canRedo: hist.future.length > 0, undoCount: hist.past.length, redoCount: hist.future.length, undoLabel: labelNext(hist, "undo"), redoLabel: labelNext(hist, "redo"), onUndo: doUndo, onRedo: doRedo }} bp={bp} schema={schema} video={video} layout={tl} t={t} setT={setT} sel={sel} setSel={setSel} selClip={selClip} setSelClip={setSelClip} edit={edit} issues={issues} zoom={zoom} setZoom={setZoom}
           onCut={cutHere} onDeleteClip={(id?: string) => removeClip(id)} sourceName={project.source?.path?.split(/[\\/]/).pop() ?? "source"} />}
       </div>
       <footer className="status" style={{ gridColumn: "1 / -1" }}>

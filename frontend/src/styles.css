@@ -293,3 +293,7 @@ summary.allsettings{cursor:pointer;list-style:revert}summary.allsettings h4{disp
 .pick-chip{position:absolute;z-index:32;pointer-events:none;display:flex;align-items:center;gap:6px;background:#000d;color:#fff;border-radius:8px;padding:3px 8px;font-size:12px;border:1px solid #fff4}
 .pick-chip i{width:16px;height:16px;border-radius:4px;border:1px solid #fff8;display:inline-block}
 .fast-tag{background:#19b8ffcc;color:#001018;font-weight:600}
+.tl-mini{margin-left:auto;background:#ffffff14;border:1px solid #ffffff2a;border-radius:6px;color:var(--fg,#ddd);width:22px;height:20px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.tl-mini:hover{background:#19b8ff44}
+.tl-label{display:flex;align-items:center;gap:6px}
+.clip.footage.other{background:#2f5d8a}
