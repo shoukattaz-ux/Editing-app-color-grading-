@@ -29,7 +29,7 @@ const serveDist = () => { const types = { ".html": "text/html", ".js": "text/jav
     const n = await page.locator(".rm-card").count();
     check(n >= 10, "the Ready-made tab lists the looks", String(n));
     const text = await page.locator(".side-content").innerText();
-    check(["Enhance", "Start to finish", "Green screen", "Face", "Colour", "Quality"].every(s => text.toLowerCase().includes(s.toLowerCase())), "all six sections are present");
+    check(["Enhance", "Start to finish", "Green screen", "Face", "Hair", "Colour", "Quality"].every(s => text.toLowerCase().includes(s.toLowerCase())), "all seven sections are present");
     await page.locator(".rm-card", { hasText: "Clean and sharp" }).locator("button:has-text('Add to project')").click();
     await page.waitForTimeout(2500);      await page.waitForSelector("text=Added 1 effect", { timeout: 15000 });
     check(true, "one click adds the look ('Added 1 effect')");

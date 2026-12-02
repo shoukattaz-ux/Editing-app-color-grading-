@@ -1067,6 +1067,10 @@ def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | N
             if plan.measuring: continue
             L = resolve_look(p, plan.look_auto.get(op.id))
             cur = amount_block(cur, op, lambda s_: look_block(s_, L, plan.look_curves.get(op.id)))
+        elif t == "hair_colour":
+            ref = plan.hair_colours.get(op.id)
+            if ref is None: raise RuntimeError(f"hair colour for '{op.id}' was not generated")
+            if float(p["strength"]) > 0: cur = ranged_block(cur, op, lambda src, op=op, ref=ref: restore_block(src, op, ref))
         elif t == "face_restoration":
             ref = plan.restorations.get(op.id)
             if ref is None: raise RuntimeError(f"face restoration for '{op.id}' was not generated")

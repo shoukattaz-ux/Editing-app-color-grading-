@@ -432,6 +432,46 @@ function Cinematic({ op, edit, video }: { op: Op; edit: Edit; video: VideoInfo |
 }
 
 /** AI face restoration: the model (348 MB) is downloaded on request, with progress; honest guidance on what it does */
+const HAIR_SWATCHES: { name: string; color: string; lighten: number; brightness?: number }[] = [
+  { name: "Black", color: "#14100e", lighten: 0.9, brightness: -0.05 }, { name: "Dark brown", color: "#3b2417", lighten: 0.6 }, { name: "Chestnut", color: "#6b3b1e", lighten: 0.6 },
+  { name: "Auburn", color: "#7a2d17", lighten: 0.7 }, { name: "Red", color: "#a8321f", lighten: 0.7 }, { name: "Ginger", color: "#c8672a", lighten: 0.8 },
+  { name: "Blonde", color: "#e0bd7a", lighten: 1 }, { name: "Platinum", color: "#e8e0cc", lighten: 1, brightness: 0.1 }, { name: "Pink", color: "#e66aa0", lighten: 1 },
+  { name: "Blue", color: "#2b5bff", lighten: 0.7 }, { name: "Purple", color: "#7a3bd1", lighten: 0.7 }, { name: "Green", color: "#27b060", lighten: 0.7 }];
+
+/** HAIR COLOUR: pick a colour; the AI hair model (16 MB, downloaded once) finds the hair and only the hair is recoloured */
+function HairColour({ op, edit, api }: { op: Op; edit: Edit; api?: Api }) {
+  const [st, setSt] = useState<ModelStatus | null>(null);
+  const [err, setErr] = useState("");
+  const pr = op.parameters ?? {};
+  const color = typeof pr.color === "string" ? pr.color : "#5a3825";
+  const setMany = (o: Record<string, any>) => edit(b => Object.entries(o).reduce((acc, [k, v]) => m.setParam(acc, op.id, k, v), b), `p:${op.id}:hair`);
+  useEffect(() => {
+    if (!api) return; let alive = true, timer: ReturnType<typeof setTimeout>; setSt(null);
+    const tick = async () => { try { const r = await api.modelStatus("hair_seg"); if (alive) { setSt(r); if (r.downloading) timer = setTimeout(tick, 700); } } catch { /* engine busy */ } };
+    tick(); return () => { alive = false; clearTimeout(timer); };
+  }, [api, st?.downloading]);
+  const start = async () => { if (!api) return; setErr(""); try { setSt(await api.installModel("hair_seg")); } catch (e: any) { setErr(e.message ?? String(e)); } };
+  const mb = (n: number) => `${Math.round(n / 1e6)} MB`;
+  return (
+    <section className="hairc">
+      <div className="master-head"><h4>Hair colour</h4><span className="muted small">{st?.installed ? "model ready" : "model needed"}</span></div>
+      <p className="muted small">Pick a colour. An AI model finds the hair in every frame and only the hair is recoloured: its strands, shine and shadows stay real, and the face, skin, clothes and background are not touched.</p>
+      <div className="swatches" role="group" aria-label="Hair colours">
+        {HAIR_SWATCHES.map(sw => <button key={sw.name} className={`swatch ${color.toLowerCase() === sw.color ? "on" : ""}`} style={{ background: sw.color }} title={sw.name} aria-label={`Hair colour ${sw.name}`} aria-pressed={color.toLowerCase() === sw.color}
+          onClick={() => setMany({ color: sw.color, lighten: sw.lighten, brightness: sw.brightness ?? 0, only_grey: undefined })} />)}
+      </div>
+      <p className="muted small">The swatches also set how far the hair is lightened or darkened (dark hair that becomes blonde has to get lighter). Fine-tune below: <b>Lighten</b>, <b>Keep shine</b>, <b>Brightness</b>. If some hair keeps its old colour, raise <b>Edge</b>; if skin or background gets coloured, lower it.</p>
+      {st && !st.installed && <div className="modelbox">
+        {st.downloading ? <><div className="gpubar" aria-hidden><span style={{ width: `${Math.min(100, (100 * st.done) / Math.max(1, st.total))}%` }} /></div>
+          <p className="muted small">Downloading the model: {mb(st.done)} of {mb(st.total)}…</p></>
+          : <><Btn icon="export" kind="primary" label={`Download the hair model (${mb(st.size)})`} onClick={start} title={`MediaPipe selfie segmenter, ${st.license}. Downloaded once.`} />
+            <p className="muted small">Needed once ({st.license}). Until then this effect cannot show a picture.</p></>}
+        {(st.error || err) && <div className="issue error">{st.error || err}</div>}
+      </div>}
+      <p className="muted small"><b>Honest limits:</b> only heads where a face is found are recoloured (not a person seen from behind). Hair hidden behind a shoulder or hand, and very light or grey hair, may be missed in places. It processes about 6 frames per second on an ordinary processor, and the result is cached.</p>
+    </section>);
+}
+
 function FaceRestoration({ op, edit, api }: { op: Op; edit: Edit; api?: Api }) {
   const [st, setSt] = useState<ModelStatus | null>(null);
   const [err, setErr] = useState("");
@@ -627,6 +667,7 @@ export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, 
       {op.type === "color_grading" && <AutoEnhance op={op} edit={edit} note={enhanceNotes?.[op.id]} />}
       {op.type === "color_grading" && <Cinematic op={op} edit={edit} video={video} />}
       {op.type === "face_restoration" && <FaceRestoration op={op} edit={edit} api={api} />}
+      {op.type === "hair_colour" && <HairColour op={op} edit={edit} api={api} />}
       {op.type === "layer" && <LayerCard op={op} bp={bp} edit={edit} onSelect={onSelect} />}
       {op.type === "matte_mask" && <MaskTools op={op} edit={edit} />}
       {op.type === "background_replacement" && <FloorFx op={op} edit={edit} note={floorNotes?.[op.id]} />}

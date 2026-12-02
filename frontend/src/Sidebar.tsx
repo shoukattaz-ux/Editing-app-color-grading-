@@ -159,7 +159,7 @@ function ReadyTab({ ctx }: { ctx: Ctx }) {
     <h3>Ready-made looks</h3>
     <MasterLight ops={ctx.bp.operations} edit={ctx.edit} title="Master light (all lights)" />
     <p className="muted">One click adds a finished, tested set of effects. You can change every setting afterwards, or remove them again with Undo.</p>
-    {["Enhance", "Start to finish", "Green screen", "Face", "Colour", "Quality"].map(s => <ReadyMade key={s} ctx={ctx} sections={[s]} title={s} />)}
+    {["Enhance", "Start to finish", "Green screen", "Face", "Hair", "Colour", "Quality"].map(s => <ReadyMade key={s} ctx={ctx} sections={[s]} title={s} />)}
   </>);
 }
 
@@ -168,13 +168,13 @@ function EffectsTab({ ctx }: { ctx: Ctx }) {
   Object.entries(ctx.schema.operations).forEach(([k, s]) => (groups[s.category] ??= []).push([k, s]));
   return (<>
     <MasterLight ops={ctx.bp.operations} edit={ctx.edit} title="Master light (all lights)" />
-    <ReadyMade ctx={ctx} sections={["Enhance", "Face", "Quality"]} title="Ready-made looks" />
+    <ReadyMade ctx={ctx} sections={["Enhance", "Face", "Hair", "Quality"]} title="Ready-made looks" />
     <h3>Effects</h3><p className="muted">Click an effect to add it at the playhead (5 seconds, or to the end of a shorter video; a Garbage / Keep Mask covers the whole clip). Then adjust it in the Properties panel on the right.</p>
     {!ctx.video && <div className="issue warning">Import a video first.</div>}
     {Object.entries(groups).map(([cat, list]) => (<div key={cat}><h4>{cat}</h4>
       {list.map(([k, s]) => (<button key={k} className="item" disabled={!s.supported || !ctx.video} title={s.supported ? s.description : s.unsupported_reason}
         onClick={() => { if (k === "background_replacement") { addBackground(ctx); return; }
-          const [a0, b0] = span(ctx); const whole = k === "matte_mask" || k === "portrait_blur" || k === "smart_hdr" || k === "skin_retouch" || k === "face_restoration";   // a mask corrects the key for the whole clip unless you shorten it
+          const [a0, b0] = span(ctx); const whole = k === "matte_mask" || k === "portrait_blur" || k === "smart_hdr" || k === "skin_retouch" || k === "face_restoration" || k === "hair_colour";   // a mask corrects the key for the whole clip unless you shorten it
           const [a, b] = whole ? [0, ctx.duration || ctx.video?.duration || b0] : [a0, b0]; let id = ""; ctx.edit(bp => { const r = m.addOp(bp, s, a, b); id = r.id; return r.bp; }); setTimeout(() => ctx.setSel(id), 0); }}>
         <Icon n={s.supported ? "plus" : "x"} size={14} /> {s.title}{!s.supported && <em> · {/separate operation/i.test(s.unsupported_reason ?? "") ? "included in the background key" : "not available"}</em>}</button>))}</div>))}
   </>);

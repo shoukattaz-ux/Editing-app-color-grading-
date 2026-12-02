@@ -350,6 +350,19 @@ _reg(OpSpec("face_restoration", "AI Face Restoration", "Face", STAGE_UPSCALE + 1
              "max_faces": Param(I, 3, 1, 8, desc="Restore at most this many faces per frame (the largest ones). Each face costs processing time."),
              "min_face": Param(I, 96, 24, 400, unit="px", desc="Faces narrower than this are skipped: on a small or blurry face the AI invents a different face. Lower it only if you want small faces restored anyway."),
              "detection_confidence": Param(N, 0.6, 0.3, 0.95, desc="Face detector threshold. Lower finds small or turned faces but may misfire.")}))
+_reg(OpSpec("hair_colour", "Hair Colour", "Face", STAGE_UPSCALE + 2, "effects",
+            "Changes the colour of a person's hair (black to brown, blonde, red, a fantasy colour...) and keeps its real strands, shine and shadows. An AI model finds the hair "
+            "in every frame, the picture's edges refine it, and only the hair is recoloured: the face, skin, clothes and background are untouched. 'lighten' lets dark hair "
+            "become light (or the other way) instead of only getting a tint. Only heads where a face is found are processed. Needs a 16 MB model (downloaded once).",
+            {"color": Param(C, "#5a3825", desc="The new hair colour."),
+             "strength": Param(N, 0.9, 0.0, 1.0, desc="How much of the new colour replaces the old (0 = off)."),
+             "lighten": Param(N, 0.6, 0.0, 1.0, desc="How far the hair's brightness moves to the new colour's brightness. 0 = keep the hair as bright as it is (only a tint), 1 = as bright as the new colour: use it when dark hair becomes blonde or red."),
+             "keep_shine": Param(N, 0.7, 0.0, 1.0, desc="Keep the shine white-ish (the highlights of real hair stay light instead of taking the colour)."),
+             "brightness": Param(N, 0.0, -1.0, 1.0, desc="Make the hair lighter (+) or darker (-) on top of the colour."),
+             "only_grey": Param(B, False, desc="Recolour only the grey / white strands (covers grey hair and leaves the rest as it is)."),
+             "edge": Param(N, 0.0, -1.0, 1.0, desc="Grow (+) or shrink (-) the area that counts as hair. Grow it if some hair keeps its old colour, shrink it if the skin or the background gets coloured."),
+             "max_faces": Param(I, 3, 1, 8, desc="Recolour the hair of at most this many people per frame (the largest faces)."),
+             "detection_confidence": Param(N, 0.6, 0.3, 0.95, desc="Face detector threshold (a head is found by its face). Lower finds small or turned faces but may misfire.")}))
 _reg(OpSpec("skin_retouch", "Skin Retouch", "Face", STAGE_FACE, "effects",
             "Gently smooths the skin of each face (pores, small blemishes, uneven texture) while the eyes, eyebrows, lips, beard and hair stay "
             "sharp. Edge-preserving, and part of the real skin texture is kept so it never looks plastic. Never changes face shape.",

@@ -17,7 +17,7 @@ def main() -> int:
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--name", "evp-engine", "--console",
            "--distpath", str(OUT.parent / "pyi-dist"), "--workpath", str(work), "--specpath", str(work),
            "--paths", str(ROOT / "backend"),
-           "--collect-submodules", "uvicorn", "--collect-submodules", "evp", "--collect-all", "onnxruntime",
+           "--collect-submodules", "uvicorn", "--collect-submodules", "evp", "--collect-all", "onnxruntime", "--collect-all", "ai_edge_litert",
            "--hidden-import", "uvicorn.logging", "--hidden-import", "uvicorn.loops.auto", "--hidden-import", "uvicorn.protocols.http.auto",
            "--hidden-import", "uvicorn.lifespan.on",
            # large packages the engine does not use

@@ -547,6 +547,17 @@ def parse_blueprint(text_or_obj: Any, video: VideoInfo | None, policy: PathPolic
                 rep.err("MODEL_RUNTIME_MISSING", "Face operations need OpenCV >= 4.8 with the DNN module (pip install opencv-python-headless)", oid, p); continue
             if not is_installed("yunet"):
                 rep.warn("MODEL_DOWNLOAD", f"Face detector model ({MODELS['yunet'].size // 1000} KB, MIT) will be downloaded on first use", oid)
+        if otype == "hair_colour":
+            from .ml.hair_colour import runtime_available as hair_runtime
+            from .ml.models import is_installed, MODELS
+            ok, why = hair_runtime()
+            if not hasattr(__import__("cv2"), "FaceDetectorYN"): ok, why = False, "OpenCV >= 4.8 with the DNN module is needed (pip install opencv-python-headless)"
+            if not ok:
+                rep.err("MODEL_RUNTIME_MISSING", f"Hair colour unavailable: {why}", oid, p); continue
+            if not is_installed("hair_seg"):
+                rep.warn("MODEL_DOWNLOAD", f"The hair model ({MODELS['hair_seg'].size // 1_000_000} MB, {MODELS['hair_seg'].license}) is downloaded once before first use (button in this effect's Properties)", oid)
+            if not is_installed("yunet"):
+                rep.warn("MODEL_DOWNLOAD", f"Face detector model ({MODELS['yunet'].size // 1000} KB, MIT) will be downloaded on first use", oid)
         if otype == "face_restoration":
             from .ml.models import runtime_available, is_installed, MODELS, providers
             ok, why = runtime_available()

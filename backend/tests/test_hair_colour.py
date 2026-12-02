@@ -1,0 +1,210 @@
+"""Hair colour: the mask (crops, guided filter, edge shaping), the recolouring, the cached layer and its use in the render. The AI segmenter and the
+face tracker are replaced by simple stand-ins, so these tests need neither the model nor the LiteRT runtime; one real-model check runs where both exist."""
+import io
+import numpy as np
+import pytest
+import cv2
+from PIL import Image
+from conftest import bp
+from evp.engine import render_frame
+from evp.ml import hair_colour as hair
+from evp.ml.hair_colour import guided_filter, shape_mask, square_for, cut, paste_max, recolour, target_lab
+
+
+def dark_hair_picture(h=120, w=160):
+    """a dark, slightly textured 'hair' block on a mid-grey background"""
+    rng = np.random.default_rng(1)
+    img = np.full((h, w, 3), 140, np.uint8)
+    tex = rng.integers(-12, 13, (h, w, 1))
+    img[20:100, 30:130] = np.clip(np.array([38, 30, 28]) + tex[20:100, 30:130] * 2, 0, 255).astype(np.uint8)
+    mask = np.zeros((h, w), np.float32); mask[20:100, 30:130] = 1.0
+    return img, mask
+
+
+PARAMS = {"color": "#a8321f", "strength": 1.0, "lighten": 0.7, "keep_shine": 0.7, "brightness": 0.0, "only_grey": False, "edge": 0.0}
+
+
+def test_recolour_changes_only_the_masked_hair_and_gives_it_the_new_colour():
+    img, mask = dark_hair_picture()
+    out, mean = recolour(img, mask, dict(PARAMS), None)
+    assert (out[:15] == img[:15]).all() and (out[:, :20] == img[:, :20]).all()           # nothing outside the mask moves
+    px = out[60, 80].astype(int)
+    assert px[0] > px[1] + 40 and px[0] > px[2] + 40                                       # red
+    assert mean is not None and mean < 40
+
+
+def test_recolour_keeps_the_texture_of_the_hair():
+    img, mask = dark_hair_picture()
+    out, _ = recolour(img, mask, dict(PARAMS), None)
+    a = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)[25:95, 35:125].astype(float).ravel()
+    b = cv2.cvtColor(out, cv2.COLOR_RGB2GRAY)[25:95, 35:125].astype(float).ravel()
+    assert np.corrcoef(a, b)[0, 1] > 0.9                                                   # the same strands and shadows: it is a recolour, not a paint-over
+
+
+def test_lighten_lets_dark_hair_become_light():
+    img, mask = dark_hair_picture()
+    blonde = dict(PARAMS, color="#e0bd7a", lighten=1.0)
+    tint = dict(PARAMS, color="#e0bd7a", lighten=0.0)
+    lum = lambda o: float(cv2.cvtColor(o, cv2.COLOR_RGB2GRAY)[25:95, 35:125].mean())
+    light, tinted, orig = lum(recolour(img, mask, blonde, None)[0]), lum(recolour(img, mask, tint, None)[0]), lum(img)
+    assert light > 150 and tinted < 110 and light > tinted + 50 and orig < 60            # without 'lighten' dark hair only gets a tint
+
+
+def test_brightness_and_strength():
+    img, mask = dark_hair_picture()
+    lum = lambda o: float(cv2.cvtColor(o, cv2.COLOR_RGB2GRAY)[25:95, 35:125].mean())
+    base = lum(recolour(img, mask, dict(PARAMS, lighten=0.0), None)[0])
+    assert lum(recolour(img, mask, dict(PARAMS, lighten=0.0, brightness=0.5), None)[0]) > base + 10
+    assert lum(recolour(img, mask, dict(PARAMS, lighten=0.0, brightness=-0.5), None)[0]) <= base
+
+
+def test_only_grey_leaves_dark_hair_alone_and_colours_grey_strands():
+    img, mask = dark_hair_picture()
+    out, _ = recolour(img, mask, dict(PARAMS, only_grey=True), None)
+    assert np.abs(out.astype(int) - img.astype(int)).max() <= 3                            # dark brown hair has nothing grey in it
+    grey = img.copy(); grey[20:100, 30:130] = (170, 170, 170)
+    out2, _ = recolour(grey, mask, dict(PARAMS, only_grey=True, color="#3a2a20", lighten=1.0), None)
+    assert out2[60, 80].astype(int).sum() < 170 * 3 - 150                                  # grey hair is darkened to the new colour
+
+
+def test_the_hair_brightness_is_steady_over_time():
+    img, mask = dark_hair_picture()
+    _, m1 = recolour(img, mask, dict(PARAMS), None)
+    brighter = np.clip(img.astype(int) + 25, 0, 255).astype(np.uint8)
+    _, m2 = recolour(brighter, mask, dict(PARAMS), m1)
+    _, m_fresh = recolour(brighter, mask, dict(PARAMS), None)
+    assert m1 < m2 < m_fresh                                                               # moves towards the new average slowly: no flicker
+
+
+def test_guided_filter_snaps_a_soft_mask_to_the_real_edge():
+    guide = np.zeros((80, 80), np.float32); guide[:, 40:] = 1.0
+    soft = cv2.GaussianBlur(guide, (0, 0), 6)                                              # a blurry mask of that edge
+    out = guided_filter(guide, soft, 4, 1e-3)
+    assert (out[40, 43] - out[40, 37]) > 1.15 * (soft[40, 43] - soft[40, 37])                # near the edge the blurry mask is pulled back onto the real edge (steeper)
+    assert abs(float(guided_filter(np.full((20, 20), 0.5, np.float32), np.full((20, 20), 0.3, np.float32), 3, 1e-3).mean()) - 0.3) < 0.02
+
+
+def test_shape_mask_grows_and_shrinks():
+    m = np.linspace(0, 1, 101, dtype=np.float32)
+    base, grow, shrink = shape_mask(m, 0.0), shape_mask(m, 1.0), shape_mask(m, -1.0)
+    assert base[0] == 0 and base[-1] == 1 and abs(base[50] - 0.5) < 0.02
+    assert grow.sum() > base.sum() > shrink.sum()
+    assert (np.diff(base) >= 0).all()
+
+
+def test_squares_around_a_head_may_leave_the_picture():
+    x0, y0, s = square_for((100, 50, 40, 50), 320, 180)
+    assert s == int(round(hair.CROP * 50)) and x0 + s // 2 == 120
+    assert square_for((100, 50, 40, 50), 320, 180, low=True)[1] > y0 + 50                  # the low square is lower
+    img = np.arange(30 * 40 * 3, dtype=np.uint8).reshape(30, 40, 3)
+    sq = cut(img, -10, -10, 25)
+    assert sq.shape == (25, 25, 3)                                                         # the part outside the picture is filled in from its edge
+    dst = np.zeros((20, 30), np.float32); part = np.ones((10, 10), np.float32)
+    paste_max(dst, part, 25, 15)
+    assert dst.sum() == 5 * 5                                                             # only the 5 x 5 inside is kept
+    paste_max(dst, part, -50, -50)
+
+
+class Trk:                                                   # a stand-in for the face tracker: one face where the test footage has its person
+    def __init__(self, *a, **k): pass
+    def update(self, bgr):
+        t = type("T", (), {})(); t.missed = 0; t.box = np.array([151.0, 45.0, 90.0, 90.0])
+        return [(t, 1.0)]
+
+
+def fake_segmenter(top_fraction=0.4):
+    """hair = the top part of every square, whatever the picture is"""
+    def seg(sq):
+        p = np.zeros((hair.SIZE, hair.SIZE), np.float32); p[:int(hair.SIZE * top_fraction)] = 1.0
+        return p
+    return seg
+
+
+def test_the_frame_colourer_makes_a_layer_and_a_mask(media, monkeypatch):
+    monkeypatch.setattr(hair, "LOW", 0.0)                                                 # one square only (the stand-in segmenter calls the top of every square hair)
+    from evp.ml.frames import decode
+    prm = dict(PARAMS, max_faces=3, detection_confidence=0.6)
+    hc = hair.HairColourer(320, 180, prm, fake_segmenter(), Trk)
+    rgb = next(decode(media["video"], 320, 180, 25, 25, 1, None))
+    layer, mask = hc(rgb)
+    assert layer.shape == rgb.shape and mask.shape == (180, 320) and mask.dtype == np.uint8
+    assert mask.max() == 255 and hc.frames_with_faces == 1
+    inside = mask > 200
+    assert inside.any() and not inside[150:].any()                                         # the hair is the top of the square, not the bottom of the frame
+    assert (layer[mask == 0] == rgb[mask == 0]).all()                                      # where the mask is 0 the layer is the original
+    _, m0 = hair.HairColourer(320, 180, dict(prm, strength=0.0), fake_segmenter(), Trk)(rgb)
+    assert m0.max() == 0                                                                   # strength 0 = nothing replaced
+
+
+def test_priming_frames_run_the_tracker_only(media):
+    from evp.ml.frames import decode
+    hc = hair.HairColourer(320, 180, dict(PARAMS), lambda sq: (_ for _ in ()).throw(AssertionError("the network must not run")), Trk)
+    rgb = next(decode(media["video"], 320, 180, 25, 5, 1, None))
+    layer, mask = hc(rgb, prime_only=True)
+    assert mask.max() == 0 and (layer == rgb).all()
+
+
+def test_a_head_lost_for_a_moment_keeps_its_hair_for_a_few_frames(media, monkeypatch):
+    monkeypatch.setattr(hair, "LOW", 0.0)
+    from evp.ml.frames import decode
+    class Blink(Trk):
+        n = 0
+        def update(self, bgr):
+            Blink.n += 1
+            return [] if Blink.n > 1 else super().update(bgr)
+    hc = hair.HairColourer(320, 180, dict(PARAMS, max_faces=3), fake_segmenter(), Blink)
+    rgb = next(decode(media["video"], 320, 180, 25, 25, 1, None))
+    assert hc(rgb)[1].max() == 255
+    assert hc(rgb)[1].max() > 0                                                            # lost for one frame: still coloured
+    for _ in range(hair.HOLD + 8): m = hc(rgb)[1]
+    assert m.max() == 0                                                                    # lost for good: no hair is coloured any more
+
+
+def op_blueprint(media, **params):
+    return bp(ops=[{"id": "h", "type": "hair_colour", "start": 0, "parameters": {"color": "#a8321f", "lighten": 0.7, "strength": 1.0, **params}}])
+
+
+def test_the_render_uses_the_cached_layer(prep, media, tmp_path, monkeypatch):
+    monkeypatch.setattr(hair, "LOW", 0.0)
+    monkeypatch.setattr(hair, "Segmenter", lambda: fake_segmenter())
+    monkeypatch.setattr(hair, "FaceTracker", Trk)
+    monkeypatch.setattr("evp.ml.models.is_installed", lambda n: True)
+    p = prep(op_blueprint(media))
+    assert p.plan, [e.message for e in p.report.errors]
+    base = prep(bp(ops=[]))
+    img = lambda plan: np.asarray(Image.open(io.BytesIO(render_frame(plan, media["video"], 1.0, None, str(tmp_path)))).convert("RGB"), dtype=int)
+    a, b = img(p.plan), img(base.plan)
+    diff = np.abs(a - b).sum(axis=2)
+    assert diff[:60].max() > 60                                                            # the top of the head changed
+    assert diff[150:].max() <= 6                                                           # the bottom of the frame did not
+    assert list((tmp_path / "hair").glob("hc_*_mask.mkv"))
+    assert p.plan.hair_colours["h"].faces_found >= 1
+
+
+def test_the_layer_is_cached_and_depends_on_the_settings(prep, media, tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(hair, "Segmenter", lambda: (calls.append(1), fake_segmenter())[1])
+    monkeypatch.setattr(hair, "FaceTracker", Trk)
+    monkeypatch.setattr("evp.ml.models.is_installed", lambda n: True)
+    for color in ("#a8321f", "#a8321f", "#2b5bff"):
+        p = prep(op_blueprint(media, color=color))
+        render_frame(p.plan, media["video"], 1.0, None, str(tmp_path))
+    assert len(calls) == 2                                                                 # the same settings reuse the cache; a new colour makes a new one
+
+
+def test_hair_colour_is_listed_and_validated(prep, media, monkeypatch):
+    monkeypatch.setattr("evp.ml.models.is_installed", lambda n: False)
+    p = prep(op_blueprint(media))
+    codes = [w.code for w in p.report.warnings] + [e.code for e in p.report.errors]
+    assert "MODEL_DOWNLOAD" in codes or "MODEL_RUNTIME_MISSING" in codes                    # the model is not here: the user is told, not surprised later
+    assert not prep(bp(ops=[{"id": "h", "type": "hair_colour", "start": 0, "parameters": {"strength": 2.0}}])).plan                  # out of range
+    assert not prep(bp(ops=[{"id": "h", "type": "hair_colour", "start": 0, "parameters": {"color": "not a colour"}}])).plan
+
+
+@pytest.mark.skipif(not (hair.runtime_available()[0] and __import__("evp.ml.models", fromlist=["x"]).is_installed("hair_seg")), reason="the hair model or the LiteRT runtime is not here")
+def test_the_real_segmenter_runs_and_answers_a_probability_map():
+    seg = hair.Segmenter()
+    sq = np.full((300, 300, 3), (30, 160, 40), np.uint8)
+    p = seg(sq)
+    assert p.shape == (hair.SIZE, hair.SIZE) and p.dtype == np.float32 and 0.0 <= p.min() and p.max() <= 1.0
+    assert p.mean() < 0.5                                                                  # a plain green square is mostly not hair

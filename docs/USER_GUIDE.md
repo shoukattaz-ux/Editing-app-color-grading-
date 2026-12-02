@@ -288,10 +288,31 @@ Open **Ready-made** in the left bar for finished, tested sets of effects that yo
 - **Start to finish**: *Club night* (green-screen key with fine hair strands, club backdrop, face restoration and retouch, cinematic grade, finishing look) and the same with a 2x AI upscale (slow without a strong graphics card; it also sets the output size to twice the video).
 - **Green screen**: *Remove green screen (keeps fine hair)* (the professional key with Hair detail 70%, as used in the dance test), *Remove the background without a green screen (AI)*, a cut-out on a dark stage floor with shadow and reflection, and *Club lights: three coloured boxes*.
 - **Face**: *Every face: restore, tone, retouch and relight* (up to 8 faces, natural GFPGAN, safe for commercial use) and *Every face, strongest detail (GPEN)* (non-commercial), plus natural portrait and soft skin glow.
+- **Hair**: *Hair colour* looks (black and glossy, dark brown, chestnut, auburn, red, ginger, blonde, platinum, pink, blue, purple) and *Cover the grey*. See *Hair colour* below.
 - **Colour**: cinematic teal and orange, moody night, golden hour, clean and punchy.
 - **Quality**: clean and sharp; 2x AI upscale.
 
 The background of the club looks is a plain dark colour: choose your own picture or video in **Backgrounds** afterwards.
+
+## Hair colour
+
+**Effects → Hair Colour** (Face group), or a look from the **Hair** section of **Ready-made**. Pick a colour swatch (black, dark brown, chestnut, auburn, red, ginger, blonde, platinum, pink, blue, purple, green) in the effect's card.
+
+How it works: an AI model finds the hair of every person with a visible face (up to 3, change it with *Max faces*), and **only the hair** is recoloured. Its strands, shine and shadows stay real, because the colour is put on the hair's own brightness pattern. The face, skin, clothes and background are not touched. The model (16 MB, Apache-2.0) is downloaded once with the button in the card.
+
+The settings:
+- **Colour** and **Strength** (how much of the new colour replaces the old).
+- **Lighten**: how far the hair's brightness moves to the new colour's. Dark hair that becomes blonde has to get lighter, or it only looks tinted, so the blonde and platinum swatches set it to 100%. Use a low value for a subtle change.
+- **Keep shine**: the highlights stay white-ish instead of taking the colour.
+- **Brightness**: lighter or darker on top.
+- **Only grey**: recolour only the grey and white strands (covering grey) and leave the rest as it is.
+- **Edge**: if some hair keeps its old colour, grow the area; if skin or the background gets coloured, shrink it.
+
+Honest limits:
+- Only heads where a **face is found** are recoloured: not a person seen from behind, and a very small or badly lit face may be missed.
+- Hair hidden behind a shoulder or a hand, and very fine strands, may be found only partly (use *Edge*). Very light, grey or white hair is recoloured less precisely than dark hair.
+- It runs on the processor at about 6 frames per second on an ordinary computer (a 1-minute clip takes a few minutes the first time); the result is cached for later previews and exports.
+- It changes the colour only: not the length, the style or the volume of the hair.
 
 ## Many coloured light boxes
 

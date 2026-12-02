@@ -25,6 +25,7 @@ class Plan:
     mattes: dict = field(default_factory=dict)                    # op id -> ml.matting.MatteRef (filled by the engine)
     face_controls: dict = field(default_factory=dict)             # op id -> ml.face.ControlRef (filled by the engine)
     upscales: dict = field(default_factory=dict)                  # op id -> ml.upscale.UpscaleRef (filled by the engine)
+    hair_colours: dict = field(default_factory=dict)              # op id -> ml.hair.HairRef (filled by the engine)
     restorations: dict = field(default_factory=dict)              # op id -> ml.restore.RestoreRef (filled by the engine)
     light_box: dict = field(default_factory=dict)                 # replacement id -> the placed subject's bounds {x0,x1,y0,y1} as frame fractions (for colour lights; filled by the engine)
     enhance: dict = field(default_factory=dict)                   # color_grading id -> the measured shot for auto_enhance (filled by the engine)
@@ -33,6 +34,9 @@ class Plan:
     layers_for: dict[str, list] = field(default_factory=dict)     # replacement id -> the second objects (layers) placed in its scene
     grade_for_layer: dict[str, list] = field(default_factory=dict)  # layer id -> the Color Gradings aimed at that second object
     layer_graded: set = field(default_factory=set)                # Color Gradings aimed at a second object (applied inside the layer, not on the whole picture)
+
+    def hair_ops(self) -> list[Operation]:
+        return [o for o in self.steps if o.type == "hair_colour"]
 
     def restore_ops(self) -> list[Operation]:
         return [o for o in self.steps if o.type == "face_restoration"]

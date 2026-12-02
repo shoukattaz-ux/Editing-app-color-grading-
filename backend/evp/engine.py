@@ -293,12 +293,27 @@ def ensure_mattes(plan: Plan, source: str, cache_dir: str, progress=None, cancel
     """Generate (or reuse cached) AI mattes for every 'ai' background_removal in the plan.
     frame=None -> whole operation range (export/proxy). frame=N -> a cheap single-frame matte for live preview,
     unless the full-range matte is already cached."""
-    keyers, faces, ups, rests = plan.ai_keyers(), plan.face_ops(), plan.upscale_ops(), plan.restore_ops()
-    if not keyers and not faces and not ups and not rests: return
+    keyers, faces, ups, rests, hairs = plan.ai_keyers(), plan.face_ops(), plan.upscale_ops(), plan.restore_ops(), plan.hair_ops()
+    if not keyers and not faces and not ups and not rests and not hairs: return
     out = plan.blueprint.output
     W, H, fps = out.width, out.height, out.fps
-    total = sum(k.end_frame - k.start_frame for k in keyers + faces + ups + rests)
+    total = sum(k.end_frame - k.start_frame for k in keyers + faces + ups + rests + hairs)
     done = 0
+    if hairs:
+        from .ml.hair_colour import generate_hair, hair_key, _paths as _hair_paths
+        from .ml.models import is_installed as _inst, ModelError as _ME
+        for r in hairs:
+            n = r.end_frame - r.start_frame
+            have = all(f.is_file() for f in _hair_paths(cache_dir, hair_key(source, r, W, H, fps, r.start_frame, n, plan.edl)))
+            if not have and frame is not None and not _inst("hair_seg"):                  # a live frame must not freeze on a 16 MB download
+                raise _ME("The hair model is not installed yet. Open this effect's Properties and press the Download button.")
+            if frame is None or have:
+                cb = (lambda i, _n, d=done, op=r: progress(d + i, total, op.id, "Hair colour")) if progress else None
+                plan.hair_colours[r.id] = generate_hair(source, r, W, H, fps, r.start_frame, n, cache_dir, cb, cancel, edl=plan.edl)
+            else:
+                fr = min(max(frame, r.start_frame), r.end_frame - 1)
+                plan.hair_colours[r.id] = generate_hair(source, r, W, H, fps, fr, 1, cache_dir, warmup=3, edl=plan.edl)
+            done += n
     if rests:
         from .ml.restore import generate_restore, restore_key, _paths
         from .ml.models import is_installed
@@ -450,9 +465,10 @@ class Job:
                 raise RuntimeError("Insufficient disk space for the export (need roughly "
                                    f"{estimate_bytes(self.plan) // 1_000_000} MB free).")
             tmp_out = self.out_path + ".part" + Path(self.out_path).suffix
-            if self.plan.ai_keyers() or self.plan.face_ops() or self.plan.upscale_ops() or self.plan.restore_ops():
+            if self.plan.ai_keyers() or self.plan.face_ops() or self.plan.upscale_ops() or self.plan.restore_ops() or self.plan.hair_ops():
                 from .ml.matting import Cancelled
                 from .ml.restore import Cancelled as RestoreCancelled
+                from .ml.hair_colour import Cancelled as HairCancelled
                 from .ml.face import Cancelled as FaceCancelled
                 from .ml.upscale import Cancelled as UpCancelled
                 self._p0, self._pw = 0.0, 0.75
@@ -466,7 +482,7 @@ class Job:
                     ensure_references(self.plan, self.source, self.work_dir)
                     ensure_floor(self.plan, self.source, self.work_dir); ensure_light_box(self.plan, self.source, self.work_dir); ensure_enhance(self.plan, self.source, self.work_dir)
                     ensure_mattes(self.plan, self.source, self.work_dir, prog, self._cancel)
-                except (Cancelled, FaceCancelled, UpCancelled, RestoreCancelled):
+                except (Cancelled, FaceCancelled, UpCancelled, RestoreCancelled, HairCancelled):
                     self.state = self.current = "cancelled"; return
                 if self.plan.mattes: self._log(f"AI mattes ready: {', '.join(self.plan.mattes)}")
                 if self.plan.upscales:
@@ -476,6 +492,9 @@ class Job:
                         if ref.gpu_fallback:
                             self.fallback_used = True
                             self._log(f"WARNING: GPU failed during AI upscaling of '{uid}', finished on CPU: {ref.gpu_fallback}")
+                for hid, ref in self.plan.hair_colours.items():
+                    self._log(f"Hair colour '{hid}': a head was found in {ref.faces_found}/{ref.frames} frames")
+                    if ref.faces_found == 0: self._log(f"WARNING: no face was found for '{hid}' - the operation has no visible effect")
                 for rid, ref in self.plan.restorations.items():
                     self._log(f"AI face restoration '{rid}': faces restored in {ref.faces_found}/{ref.frames} frames")
                     if ref.faces_found == 0: self._log(f"WARNING: no face large enough was found for '{rid}' - the operation has no visible effect")

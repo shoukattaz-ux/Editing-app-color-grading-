@@ -185,6 +185,7 @@
               "text_overlay",
               "audio_gain",
               "face_restoration",
+              "hair_colour",
               "skin_retouch",
               "face_tone_correction",
               "face_relighting",
@@ -1990,6 +1991,85 @@
                     },
                     "detection_confidence": {
                       "description": "Face detector threshold. Lower finds small or turned faces but may misfire.",
+                      "type": "number",
+                      "minimum": 0.3,
+                      "maximum": 0.95,
+                      "default": 0.6
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "hair_colour"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "color": {
+                      "description": "The new hair colour.",
+                      "type": "string",
+                      "pattern": "^(#?[0-9a-fA-F]{6}|green|blue|black|white|red|gray|grey)$",
+                      "default": "#5a3825"
+                    },
+                    "strength": {
+                      "description": "How much of the new colour replaces the old (0 = off).",
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0,
+                      "default": 0.9
+                    },
+                    "lighten": {
+                      "description": "How far the hair's brightness moves to the new colour's brightness. 0 = keep the hair as bright as it is (only a tint), 1 = as bright as the new colour: use it when dark hair becomes blonde or red.",
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0,
+                      "default": 0.6
+                    },
+                    "keep_shine": {
+                      "description": "Keep the shine white-ish (the highlights of real hair stay light instead of taking the colour).",
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0,
+                      "default": 0.7
+                    },
+                    "brightness": {
+                      "description": "Make the hair lighter (+) or darker (-) on top of the colour.",
+                      "type": "number",
+                      "minimum": -1.0,
+                      "maximum": 1.0,
+                      "default": 0.0
+                    },
+                    "only_grey": {
+                      "description": "Recolour only the grey / white strands (covers grey hair and leaves the rest as it is).",
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "edge": {
+                      "description": "Grow (+) or shrink (-) the area that counts as hair. Grow it if some hair keeps its old colour, shrink it if the skin or the background gets coloured.",
+                      "type": "number",
+                      "minimum": -1.0,
+                      "maximum": 1.0,
+                      "default": 0.0
+                    },
+                    "max_faces": {
+                      "description": "Recolour the hair of at most this many people per frame (the largest faces).",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 8,
+                      "default": 3
+                    },
+                    "detection_confidence": {
+                      "description": "Face detector threshold (a head is found by its face). Lower finds small or turned faces but may misfire.",
                       "type": "number",
                       "minimum": 0.3,
                       "maximum": 0.95,
