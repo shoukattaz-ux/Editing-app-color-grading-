@@ -547,6 +547,10 @@ def parse_blueprint(text_or_obj: Any, video: VideoInfo | None, policy: PathPolic
                 rep.err("MODEL_RUNTIME_MISSING", "Face operations need OpenCV >= 4.8 with the DNN module (pip install opencv-python-headless)", oid, p); continue
             if not is_installed("yunet"):
                 rep.warn("MODEL_DOWNLOAD", f"Face detector model ({MODELS['yunet'].size // 1000} KB, MIT) will be downloaded on first use", oid)
+        if otype == "audio_denoise" and params.get("method", "voice") == "voice" and params.get("strength", 0.85) > 0:
+            from .ml.models import is_installed, MODELS
+            if not is_installed("rnnoise_sh"):
+                rep.warn("MODEL_DOWNLOAD", f"The voice noise model ({MODELS['rnnoise_sh'].size // 1000} KB) is downloaded once, the first time the sound is rendered", oid)
         if otype == "hair_colour":
             from .ml.hair_colour import runtime_available as hair_runtime
             from .ml.models import is_installed, MODELS

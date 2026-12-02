@@ -329,6 +329,20 @@ Timeline track: **audio**
 | `fade_in` | number | `0.0` | 0.0 … 30.0 s |  |
 | `fade_out` | number | `0.0` | 0.0 … 30.0 s |  |
 
+## `audio_denoise` — Noise Removal
+
+Removes background noise from the sound: fans, air conditioning, traffic, hiss, room echo noise and electrical hum. 'voice' uses a small AI model trained on speech (strong: the voice stays, the noise between and under the words goes); 'standard' is a gentler spectral denoiser that keeps music and room sound. Put it over the whole video to clean every clip. Only the sound changes.
+
+Timeline track: **audio**
+
+| parameter | type | default | range / values | description |
+|---|---|---|---|---|
+| `method` | enum | `voice` | voice, standard | voice = AI speech denoiser (RNNoise, a 0.3 MB model downloaded once): strong, for talking; standard = spectral denoiser (no model): gentler, keeps music and ambience. |
+| `strength` | number | `0.85` | 0.0 … 1.0 | How much noise is removed. 1 = all it can; lower keeps a little of the room so the voice sounds natural. |
+| `remove_rumble` | boolean | `True` |  | Cut very low rumble (wind, traffic, desk bumps) below 80 Hz. A voice has almost nothing there. |
+| `remove_hum` | enum | `off` | off, 50, 60 | Remove electrical hum: 50 Hz (Europe, Asia, Africa, Pakistan, India) or 60 Hz (Americas), with its first harmonics. |
+| `even_volume` | boolean | `False` |  | Even out the loudness to a standard level for online video (-16 LUFS, peaks below -1.5 dB), so quiet and loud parts sound alike. |
+
 ## `face_restoration` — AI Face Restoration
 
 AI face restoration (GFPGAN): rebuilds sharp eyes, eyebrows, hair strands, beard and skin detail of small, soft or noisy faces, like phone 'enhance' apps. It RE-DRAWS detail, so the result is plausible rather than exact; 'identity' keeps your own colours and face shape and takes only the fine detail. Choose the face AI with 'model'. Slow without a graphics card; needs a 280-380 MB model (downloaded once).

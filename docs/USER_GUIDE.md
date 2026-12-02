@@ -357,6 +357,23 @@ How it works and its cost: the clips are joined into one cached "timeline video"
 
 In a blueprint, a clip names its video with `"source": "<asset id>"`, and a keying operation without `end` covers every clip.
 
+## Noise removal (clean the sound)
+
+**One click:** the **wand** on the **Audio** track (or right-click the sound clip) → **Remove the noise from the whole sound**. It covers every clip, also clips you add later; a second click does not add a second one. Or use **Ready-made → Quality → Clean the sound** (or *Clean the sound and even the volume*), or **Effects → Noise Removal** for one part only.
+
+Settings (in Properties):
+- **Method**: **voice** = a small AI cleaner trained on speech (RNNoise, a 0.3 MB model downloaded once): strong, for talking; the noise between and under the words goes. **standard** = a gentler spectral denoiser with no model: use it when there is music or singing you want to keep.
+- **Strength**: 1 = all it can. A little lower (0.7 to 0.85) keeps a trace of the room, so the voice sounds natural and not "underwater".
+- **Remove rumble**: cuts everything below 80 Hz (wind, traffic, desk bumps); on by default.
+- **Remove hum**: electrical hum at **50 Hz** (Pakistan, India, Europe, ...) or **60 Hz** (Americas), with its harmonics.
+- **Even volume**: a standard loudness for online video (-16 LUFS, peaks below -1.5 dB).
+
+Measured here: on a test track the noise between sounds went down by more than 10 dB (standard) and 12 dB (voice) and the mains hum by more than 15 dB, while the wanted sound stayed within 3 dB; on a real 30 s screen recording the quiet parts went down by about 13 dB and the loud parts by 0.6 dB.
+
+Honest limits: no tool removes **all** noise without touching the voice; very loud noise over the words (music, a crowd talking) can only be reduced. The voice method is made for speech: on music or singing use *standard*. The live picture has no sound: you hear the result after **Apply to full video** or in the export.
+
+**A typical workflow:** record several takes on a green screen, cut and join them (here, or in another editor), import the joined video, cut it with **C** where the background should change, drop a background under each part, right-click each background → **Add a Studio Look for this background**, use the wand on the Video track to remove the green, the wand on the Audio track to remove the noise, then **Export**.
+
 ## Many coloured light boxes
 
 In **Studio Look → Colour lights** you can draw up to **six boxes** on the preview. Each box has its own colour and side (the light comes from the left, right, top or bottom of that box), its own reach, strength and soft edge, and it lights the **subject only, and only inside itself**. The background is never touched.

@@ -15,7 +15,8 @@ const CAT_COLOR: Record<string, string> = { Keying: "#2fb57a", Compositing: "#7a
 /** distinct keyframe times (relative to the effect's start) across all its animated parameters */
 const kfTimes = (op: Op): number[] => [...new Set(Object.values(op.keyframes ?? {}).flatMap(k => k.map(x => +x.time.toFixed(4))))].sort((a, b) => a - b);
 
-export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selClip, setSelClip, edit, issues, zoom, setZoom, sourceName, onCut, onDeleteClip, history, onDropMedia, durations, onRemoveGreen }: {
+export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selClip, setSelClip, edit, issues, zoom, setZoom, sourceName, onCut, onDeleteClip, history, onDropMedia, durations, onRemoveGreen, onRemoveNoise }: {
+  onRemoveNoise?: () => void;
   durations?: m.Durations;
   onRemoveGreen?: (ranges: { start: number; end: number }[] | null) => void;
   onDropMedia: (d: MediaDrag, t: number, lane: string) => void;
@@ -158,7 +159,8 @@ export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selC
             return (
               <div className="tl-row" key={tr.id} style={{ height: 8 + nl * 28 }}>
                 <div className="tl-label"><Icon n={tr.icon} size={14} /> {tr.label}
-                  {tr.id === "video" && onRemoveGreen && video && <button className="tl-mini" onClick={() => onRemoveGreen(null)} title="Remove the green screen from all clips (one key over the whole Video track)" aria-label="Remove the green screen from all clips"><Icon n="wand" size={12} /></button>}</div>
+                  {tr.id === "video" && onRemoveGreen && video && <button className="tl-mini" onClick={() => onRemoveGreen(null)} title="Remove the green screen from all clips (one key over the whole Video track)" aria-label="Remove the green screen from all clips"><Icon n="wand" size={12} /></button>}
+                  {tr.id === "audio" && onRemoveNoise && video?.has_audio && <button className="tl-mini" onClick={onRemoveNoise} title="Remove the noise from the whole sound (every clip)" aria-label="Remove the noise from the whole sound"><Icon n="wand" size={12} /></button>}</div>
                 <div className={"tl-lane" + (dropLane === tr.id ? " dropok" : "")} style={{ width }}
                   onDragOver={e => { if (e.dataTransfer.types.includes(MEDIA_MIME)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; if (dropLane !== tr.id) setDropLane(tr.id); } }}
                   onDragLeave={() => setDropLane(l => (l === tr.id ? "" : l))}
@@ -189,7 +191,8 @@ export function Timeline({ bp, schema, video, layout, t, setT, sel, setSel, selC
                       <i className="handle l" /><Icon n="film" size={12} /><span>{layout.cut ? (c.label || `${clipName(c)} · ${m.formatTime(c.srcStart, fps).slice(3, 8)}–${m.formatTime(c.srcEnd, fps).slice(3, 8)}`) : sourceName}</span><i className="handle r" />
                     </div>))}
                   {tr.id === "video" && layout.cut && layout.clips.slice(1).map(c => <i key={"cut" + c.id} className="cutmark" style={{ left: c.tStart * zoom - 1 }} />)}
-                  {tr.id === "audio" && video?.has_audio && items.length === 0 && <div className="clip source audio" style={{ left: 0, width: dur * zoom, top: 4 }}><Icon n="audio" size={12} /> Source audio{layout.cut ? " (follows the cuts)" : ""}</div>}
+                  {tr.id === "audio" && video?.has_audio && items.length === 0 && <div className="clip source audio" style={{ left: 0, width: dur * zoom, top: 4 }}
+                    onContextMenu={e => onRemoveNoise && openContextMenu(e, [{ label: "Remove the noise from the whole sound", icon: "wand", hint: "Fans, traffic, hiss and hum, in every clip", onClick: onRemoveNoise }])}><Icon n="audio" size={12} /> Source audio{layout.cut ? " (follows the cuts)" : ""}</div>}
                   {items.map(({ op, lane, child }) => {
                     const spec = schema.operations[op.type]; const end = op.end ?? dur;
                     const isLayer = op.type === "layer";

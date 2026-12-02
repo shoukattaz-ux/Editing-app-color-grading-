@@ -1145,6 +1145,24 @@ def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | N
                 return o
             dtf = an.add("drawtext", ("x", "y", "font_size", "opacity", "box_opacity"), text_opts)
             cur = apply_ranged(cur, [dtf], op, an.sendcmd())
+        elif t == "audio_denoise":
+            en = enable(op)
+            on = (f":enable='{en}'" if en else "")
+            if p["remove_rumble"]: audio_filters.append("highpass=f=80:poles=2" + on)
+            if p["remove_hum"] != "off":
+                base = int(p["remove_hum"])
+                for k in (1, 2, 3): audio_filters.append(f"bandreject=f={base * k}:width_type=q:w=30" + on)
+            s_ = float(p["strength"])
+            if s_ > 0:
+                if p["method"] == "voice":
+                    from .ml.models import ensure_model
+                    audio_filters.append(f"arnndn=m='{esc_path(str(ensure_model('rnnoise_sh')))}':mix={s_:.3f}" + on)
+                    if s_ >= 0.6: audio_filters.append(f"afftdn=nr={6 + 10 * s_:.1f}:nf=-45:tn=1" + on)            # a light second pass for the hiss the AI leaves
+                else:
+                    audio_filters.append(f"afftdn=nr={6 + 30 * s_:.1f}:nf=-50:tn=1" + on)
+            if p["even_volume"]:
+                if en is None: audio_filters += ["loudnorm=I=-16:TP=-1.5:LRA=11", "aresample=48000"]       # loudnorm works at 192 kHz inside: back to a normal rate
+                else: audio_filters.append(f"speechnorm=e=6:r=0.0001:l=1:enable='{en}'")                 # loudnorm cannot be limited to a time range
         elif t == "audio_gain":
             en = enable(op)
             if "gain_db" in op.keyframes:        # automation: dB expression of the timeline time, updated per audio frame

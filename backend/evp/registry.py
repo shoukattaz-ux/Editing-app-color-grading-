@@ -335,6 +335,16 @@ _reg(OpSpec("audio_gain", "Audio Gain", "Audio", STAGE_AUDIO, "audio",
              "fade_in": Param(N, 0.0, 0.0, 30.0, unit="s"),
              "fade_out": Param(N, 0.0, 0.0, 30.0, unit="s")}, needs_audio=True))
 
+_reg(OpSpec("audio_denoise", "Noise Removal", "Audio", STAGE_AUDIO, "audio",
+            "Removes background noise from the sound: fans, air conditioning, traffic, hiss, room echo noise and electrical hum. 'voice' uses a small AI model "
+            "trained on speech (strong: the voice stays, the noise between and under the words goes); 'standard' is a gentler spectral denoiser that keeps "
+            "music and room sound. Put it over the whole video to clean every clip. Only the sound changes.",
+            {"method": Param(E, "voice", enum=("voice", "standard"), desc="voice = AI speech denoiser (RNNoise, a 0.3 MB model downloaded once): strong, for talking; standard = spectral denoiser (no model): gentler, keeps music and ambience."),
+             "strength": Param(N, 0.85, 0.0, 1.0, desc="How much noise is removed. 1 = all it can; lower keeps a little of the room so the voice sounds natural."),
+             "remove_rumble": Param(B, True, desc="Cut very low rumble (wind, traffic, desk bumps) below 80 Hz. A voice has almost nothing there."),
+             "remove_hum": Param(E, "off", enum=("off", "50", "60"), desc="Remove electrical hum: 50 Hz (Europe, Asia, Africa, Pakistan, India) or 60 Hz (Americas), with its first harmonics."),
+             "even_volume": Param(B, False, desc="Even out the loudness to a standard level for online video (-16 LUFS, peaks below -1.5 dB), so quiet and loud parts sound alike.")}, needs_audio=True))
+
 _FACE_COMMON = {
     "feather": Param(N, 0.5, 0.0, 1.0, desc="Softness of the face region edge (relative to face size)."),
     "detection_confidence": Param(N, 0.6, 0.3, 0.95, desc="Face detector threshold. Lower finds small/turned faces but may misfire."),

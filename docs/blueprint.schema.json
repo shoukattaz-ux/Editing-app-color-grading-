@@ -188,6 +188,7 @@
               "portrait_blur",
               "text_overlay",
               "audio_gain",
+              "audio_denoise",
               "face_restoration",
               "hair_colour",
               "skin_retouch",
@@ -1928,6 +1929,61 @@
                       "minimum": 0.0,
                       "maximum": 30.0,
                       "default": 0.0
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "audio_denoise"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "method": {
+                      "description": "voice = AI speech denoiser (RNNoise, a 0.3 MB model downloaded once): strong, for talking; standard = spectral denoiser (no model): gentler, keeps music and ambience.",
+                      "type": "string",
+                      "enum": [
+                        "voice",
+                        "standard"
+                      ],
+                      "default": "voice"
+                    },
+                    "strength": {
+                      "description": "How much noise is removed. 1 = all it can; lower keeps a little of the room so the voice sounds natural.",
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0,
+                      "default": 0.85
+                    },
+                    "remove_rumble": {
+                      "description": "Cut very low rumble (wind, traffic, desk bumps) below 80 Hz. A voice has almost nothing there.",
+                      "type": "boolean",
+                      "default": true
+                    },
+                    "remove_hum": {
+                      "description": "Remove electrical hum: 50 Hz (Europe, Asia, Africa, Pakistan, India) or 60 Hz (Americas), with its first harmonics.",
+                      "type": "string",
+                      "enum": [
+                        "off",
+                        "50",
+                        "60"
+                      ],
+                      "default": "off"
+                    },
+                    "even_volume": {
+                      "description": "Even out the loudness to a standard level for online video (-16 LUFS, peaks below -1.5 dB), so quiet and loud parts sound alike.",
+                      "type": "boolean",
+                      "default": false
                     }
                   },
                   "additionalProperties": false

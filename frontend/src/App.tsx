@@ -356,6 +356,17 @@ function Editor({ api }: { api: Api }) {
     setTimeout(() => first && setSel(first), 0);
     toast(ranges ? `Green screen removed from ${plural(want.length, "part")} of the track. Fine-tune it in the card on the right.` : "Green screen removed from every clip, including clips you add later. Add backgrounds on the Background track.");
   };
+  /** remove the noise from the whole sound: one Noise Removal over the whole timeline (every clip, also clips added later) */
+  const removeNoise = () => {
+    const spec = schema?.operations["audio_denoise"]; if (!spec) return;
+    const eps = 0.5 / tl.fps;
+    const all = bp.operations.find(o => o.type === "audio_denoise" && o.enabled !== false && o.start <= eps && (o.end === undefined || o.end >= tl.duration - eps));
+    if (all) { setSel(all.id); toast("The noise is already removed from the whole sound"); return; }
+    let id = "";
+    edit(b => { const r = m.addOp(b, spec, 0, tl.duration); id = r.id; return { ...r.bp, operations: r.bp.operations.map(o => o.id !== r.id ? o : { ...o, end: undefined, label: "Noise removal (whole sound)", parameters: { method: "voice" } }) }; });
+    setTimeout(() => id && setSel(id), 0);
+    toast("Noise removal added over the whole sound (AI voice cleaner). You hear it after Apply to full video or in the export.");
+  };
   const onDropMedia = (d: MediaDrag, at: number, lane: string) => {
     if (d.kind === "lut") { if (lane !== "effects") { toast("Drop a LUT on the Effects track", "err"); return; } applyLut(ctx, d, at); return; }
     if (lane === "video") { addVideoClip(d, at); return; }
@@ -445,7 +456,7 @@ function Editor({ api }: { api: Api }) {
 
       <div className="hhandle" style={{ gridColumn: "2 / -1", display: project.photo ? "none" : undefined }} onPointerDown={drag("bottom", -1)} />
       <div style={{ gridColumn: "1 / -1" }}>
-        {project.photo ? <PhotoStrip photo={project.photo} bp={bp} sel={sel} setSel={setSel} /> : <Timeline durations={durs} onRemoveGreen={removeGreen} onDropMedia={onDropMedia} history={{ canUndo: hist.past.length > 0, canRedo: hist.future.length > 0, undoCount: hist.past.length, redoCount: hist.future.length, undoLabel: labelNext(hist, "undo"), redoLabel: labelNext(hist, "redo"), onUndo: doUndo, onRedo: doRedo }} bp={bp} schema={schema} video={video} layout={tl} t={t} setT={setT} sel={sel} setSel={setSel} selClip={selClip} setSelClip={setSelClip} edit={edit} issues={issues} zoom={zoom} setZoom={setZoom}
+        {project.photo ? <PhotoStrip photo={project.photo} bp={bp} sel={sel} setSel={setSel} /> : <Timeline durations={durs} onRemoveGreen={removeGreen} onRemoveNoise={removeNoise} onDropMedia={onDropMedia} history={{ canUndo: hist.past.length > 0, canRedo: hist.future.length > 0, undoCount: hist.past.length, redoCount: hist.future.length, undoLabel: labelNext(hist, "undo"), redoLabel: labelNext(hist, "redo"), onUndo: doUndo, onRedo: doRedo }} bp={bp} schema={schema} video={video} layout={tl} t={t} setT={setT} sel={sel} setSel={setSel} selClip={selClip} setSelClip={setSelClip} edit={edit} issues={issues} zoom={zoom} setZoom={setZoom}
           onCut={cutHere} onDeleteClip={(id?: string) => removeClip(id)} sourceName={project.source?.path?.split(/[\\/]/).pop() ?? "source"} />}
       </div>
       <footer className="status" style={{ gridColumn: "1 / -1" }}>
