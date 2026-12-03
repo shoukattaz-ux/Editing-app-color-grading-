@@ -303,3 +303,23 @@ def test_thin_strands_joined_to_the_hair_are_caught_but_the_face_and_the_screen_
     assert out[150, 148] > 0.5                                                           # the strand is now hair
     assert out[97, 80] < 0.1                                                             # the eye is not
     assert out[170, 20] < 0.1 and out[150, 170] < 0.1                                    # the screen is not
+
+
+def test_hair_of_another_head_is_dropped_but_own_hair_stays():
+    from evp.ml.hair_colour import drop_other_heads
+    hair = np.ones((400, 800), np.float32)
+    mine = [np.array([100., 100., 100., 120.])]
+    other = [np.array([650., 100., 60., 80.])]
+    out = drop_other_heads(hair, mine, other)
+    assert out[200, 150] > 0.9                 # own hair
+    assert out[200, 700] < 0.1                 # next to the other person
+    assert drop_other_heads(hair, mine, [np.array([130., 100., 60., 80.])]).min() == 1.0   # a false 'face' inside own hair zone changes nothing
+
+
+def test_despeckle_keeps_a_thin_tip_joined_through_soft_pixels():
+    from evp.ml.matting import clean_matte
+    a = np.zeros((200, 200), np.float32)
+    a[20:120, 80:140] = 1.0                    # solid
+    a[120:180, 108:110] = 0.3                  # a thin soft strand hanging from it
+    out = clean_matte(a, 0.0, True)
+    assert out[170, 109] > 0.1

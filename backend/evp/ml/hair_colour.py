@@ -160,9 +160,17 @@ def grow_thin_strands(rgb: np.ndarray, hair: np.ndarray, amount: float, faces=()
     d_hair = np.linalg.norm(lab - med, axis=2); d_screen = np.linalg.norm(lab - smed, axis=2)
     tol = 14.0 + 46.0 * min(1.0, amount)
     cand = (d_hair <= tol) & (d_hair < d_screen) & (lab[..., 0] <= med[0] + 34.0)
+    H_, W_ = hair.shape
+    if len(faces):
+        fx, fy, fw, fh = [float(v) for v in faces[0][:4]]                            # the biggest head: the one whose hair this is
+        band = np.zeros((H_, W_), bool)                                              # only near this head: another person's neck or hair is out
+        band[:, max(0, int(fx + fw / 2 - 1.25 * fw)):max(0, int(fx + fw / 2 + 1.25 * fw))] = True
+        cand &= band
     for b in faces:                                                                  # eyes, brows and lashes are as dark as hair: never inside the face itself
         x, y, w, h = [float(v) for v in b[:4]]
         cand[max(0, int(y + 0.05 * h)):max(0, int(y + 0.98 * h)), max(0, int(x + 0.06 * w)):max(0, int(x + 0.94 * w))] = False
+    thick = cv2.morphologyEx(cand.astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))
+    cand &= ~((thick > 0) & ~core)                                                   # strands are thin: a wide area (a dress, a hand, a mass of someone else's hair) is not a strand
     cand = cv2.dilate(cand.astype(np.uint8), np.ones((3, 3), np.uint8))               # strands are 1-3 px wide: close the gaps compression leaves in them
     reach = cand.astype(np.uint8) | core.astype(np.uint8)
     n, lab_cc = cv2.connectedComponents(reach, connectivity=8)
@@ -170,6 +178,47 @@ def grow_thin_strands(rgb: np.ndarray, hair: np.ndarray, amount: float, faces=()
     grown = (np.isin(lab_cc, touching) & (cand > 0)).astype(np.float32)
     grown = cv2.GaussianBlur(grown, (0, 0), 0.8)
     return np.maximum(hair, grown * float(min(1.0, 0.5 + amount)))
+
+
+def remove_skin(rgb: np.ndarray, hair: np.ndarray, faces) -> np.ndarray:
+    """a hand, a neck or a chest that touches the hair is never hair: pixels that are clearly the colour of the skin (the head's own skin, taken from its
+    face) and lighter than the hair are taken out of the hair mask, which also frees the places other people's hands and necks overlap."""
+    if not len(faces): return hair
+    fx, fy, fw, fh = [float(v) for v in faces[0][:4]]
+    lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
+    ys, xs = slice(max(0, int(fy + 0.35 * fh)), max(1, int(fy + 0.75 * fh))), slice(max(0, int(fx + 0.3 * fw)), max(1, int(fx + 0.7 * fw)))   # cheeks and nose: skin only
+    skin = np.median(lab[ys, xs].reshape(-1, 3), axis=0)
+    core = hair > 0.7
+    if int(core.sum()) < 300: return hair
+    med = np.median(lab[core], axis=0)
+    d_skin = np.linalg.norm(lab - skin, axis=2); d_hair = np.linalg.norm(lab - med, axis=2)
+    is_skin = ((d_skin < 0.6 * d_hair) & (lab[..., 0] > med[0] + 12.0)).astype(np.uint8)
+    is_skin = cv2.morphologyEx(is_skin, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))      # only WIDE skin areas (a hand, a neck): light golden curls are thin
+    is_skin = cv2.dilate(is_skin, np.ones((5, 5), np.uint8)) > 0
+    out = np.where(is_skin, 0.0, hair).astype(np.float32)
+    band = np.zeros(hair.shape, np.float32)                                         # and only near this head: another person's hair is not this hair
+    band[:, max(0, int(fx + fw / 2 - 1.25 * fw)):max(0, int(fx + fw / 2 + 1.25 * fw))] = 1.0
+    return out * band
+
+
+def drop_other_heads(hair: np.ndarray, boxes, others) -> np.ndarray:
+    """the hair that is nearer (in head sizes) to another, uncoloured head than to a coloured one belongs to that other person: it is taken out"""
+    H_, W_ = hair.shape
+    yy, xx = np.mgrid[0:H_, 0:W_].astype(np.float32)
+    def dist(b):
+        x, y, w, h = [float(v) for v in b[:4]]
+        return np.hypot(xx - (x + w / 2), (yy - (y + h / 2)) * 0.8) / max(8.0, 0.9 * max(w, h))
+    px, py, pw, ph = [float(v) for v in boxes[0][:4]]
+    others = [b for b in others if abs((b[0] + b[2] / 2) - (px + pw / 2)) > 1.1 * pw]    # a 'face' inside the coloured head's own hair zone is a false find, not a person
+    if not others: return hair
+    mine = np.min([dist(b) for b in boxes], axis=0)
+    theirs = np.min([dist(b) for b in others], axis=0)
+    keep = (mine <= theirs * 1.15).astype(np.float32)
+    cx = px + pw / 2
+    for b in others:                                                                       # the hair of the coloured head does not reach past ~1 head width towards another person
+        if b[0] + b[2] / 2 > cx: keep[:, int(cx + 1.0 * pw):] = 0.0
+        else: keep[:, :max(0, int(cx - 1.0 * pw))] = 0.0
+    return hair * cv2.GaussianBlur(keep, (0, 0), 3)
 
 
 def hair_probability(rgb: np.ndarray, box, segment: Callable[[np.ndarray], np.ndarray], low: bool = False) -> tuple[np.ndarray, int, int, int]:
@@ -251,6 +300,7 @@ class HairColourer:
         if prime_only: return rgb, np.zeros((self.H, self.W), np.uint8)
         found.sort(key=lambda t: -float(t.box[2] * t.box[3]))
         boxes = [t.box.copy() for t in found[:int(self.p.get("max_faces", 3))]]
+        others = [t.box.copy() for t in found[int(self.p.get("max_faces", 3)):]]            # heads that are NOT coloured: their hair must not be taken for the coloured head's
         if boxes: self.last_boxes, self.lost = boxes, 0
         else:
             self.lost += 1
@@ -265,6 +315,8 @@ class HairColourer:
             np.maximum(hair, hanging_hair(top, low, int(b[1] + b[3] * 0.5)), out=hair)
         if boxes: self.frames_with_faces += 1
         if boxes: hair = grow_thin_strands(rgb, hair, float(self.p.get("thin_strands", 0.0)), boxes)
+        if boxes and float(self.p.get("thin_strands", 0.0)) > 0: hair = remove_skin(rgb, hair, boxes)
+        if others and boxes: hair = drop_other_heads(hair, boxes, others)
         if self.prev_mask is not None: hair = 0.7 * hair + 0.3 * self.prev_mask               # light smoothing over time (the model's edge jitters a little)
         self.prev_mask = hair
         mask = shape_mask(hair, float(self.p.get("edge", 0.0)))

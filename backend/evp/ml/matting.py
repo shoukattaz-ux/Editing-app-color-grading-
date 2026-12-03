@@ -94,8 +94,13 @@ def clean_matte(a: np.ndarray, threshold: float, despeckle: bool, min_area_frac:
             keep[1:] = areas >= max(areas.max() * 0.15, min_area_frac * a.size)
             region = keep[lab].astype(np.uint8)
             # also keep soft edges (hair) that touch the kept regions
-            region = cv2.dilate(region, np.ones((25, 25), np.uint8))
-            a = a * region
+            near = cv2.dilate(region, np.ones((25, 25), np.uint8))
+            # thin curls and strands: a faint tip that is joined to the subject through soft (partly transparent) pixels stays, however far it reaches.
+            # (Before, a tip more than ~12 px from the solid part was cut, and as it thinned and thickened from frame to frame it blinked on and off.)
+            soft = (a > 0.08).astype(np.uint8)
+            m, slab = cv2.connectedComponents(soft, connectivity=8)
+            joined = np.unique(slab[region > 0]); joined = joined[joined > 0]
+            a = a * np.maximum(near, np.isin(slab, joined).astype(np.uint8))
     return a.astype(np.float32)
 
 
