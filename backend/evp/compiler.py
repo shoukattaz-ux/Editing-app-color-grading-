@@ -411,14 +411,15 @@ def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | N
         amb, wrap, ev = L["ambient_match"], L["light_wrap"], L.get("subject_exposure", 0.0)
         if amb <= 0 and wrap <= 0 and ev == 0:
             return bgs, fg
-        b_main, b_amb, b_wrap = splitn(bgs, 3)
+        # only the branches that are used: an unused split output (even into nullsink) can stall ffmpeg's graph
+        bn = splitn(bgs, 1 + (amb > 0) + (wrap > 0)) if (amb > 0 or wrap > 0) else [bgs]
+        b_main = bn[0]; b_amb = bn[1] if amb > 0 else None; b_wrap = bn[-1] if wrap > 0 else None
         f_col, f_a = splitn(fg, 2)
-        a_keep, a_edge, a_blur = splitn(g.add([f_a], "alphaextract"), 3)
+        if wrap > 0: a_keep, a_edge, a_blur = splitn(g.add([f_a], "alphaextract"), 3)
+        else: a_keep = g.add([f_a], "alphaextract"); a_edge = a_blur = None
         col = g.add([f_col], "format=gbrp")
         if ev:                                                    # subject only: sit naturally in the scene's exposure
             col = g.add([col], "lutrgb=" + ":".join(f"{c}='clip(val*{2 ** ev:.4f}\\,0\\,maxval)'" for c in "rgb"))
-        for unused in ([b_amb] if amb <= 0 else []) + ([b_wrap, a_edge, a_blur] if wrap <= 0 else []):
-            g.parts.append(f"[{unused}]nullsink")
         if amb > 0:
             # light falling on the subject = the background heavily blurred, reduced to its colour (luma fixed at mid-grey so the
             # subject's brightness is untouched), applied as a multiplicative cast: out = in * (1 + k * (tint/128 - 1))

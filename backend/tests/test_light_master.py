@@ -55,3 +55,11 @@ def test_relighting_follows_the_master(prep, media):
     assert steps(0.5)["key_intensity"] == pytest.approx(0.4) and steps(0.5)["fill"] == pytest.approx(0.25)
     assert steps(0.0)["key_intensity"] == 0 and steps(1.0)["key_intensity"] == pytest.approx(0.8)
     assert steps(1.5)["key_intensity"] == pytest.approx(1.0)                          # capped at its own maximum
+
+
+@pytest.mark.parametrize("only", ["ambient_match", "light_wrap"])
+def test_a_look_with_only_one_integration_light_finishes(prep, media, only):
+    """regression: ambient match alone, or light wrap alone, left an unused split branch that stalled ffmpeg forever"""
+    base, _ = comp(prep, media, ambient_match=0.0, light_wrap=0.0)
+    lit, _ = comp(prep, media, **{only: 0.8})
+    assert diff(lit, base) > 0.05
