@@ -471,3 +471,7 @@ To open it, on the start screen press **Open project file…** and choose the `.
 **Output settings → Crop the frame** (select nothing on the timeline to see it) cuts away the edges of the picture: top, bottom, left, right, in per cent. Use it for the wall strip above a green screen. **Fill the sides up to the output shape** extends the picture sideways (or up and down) in the screen's own colour until it has the shape of the output size you chose, so the green-screen key removes the extension too and the subject sits on the new background without black bars. The fill colour can be set by hand.
 
 The crop is made once, before every other effect, so the preview and the export are identical, and the sound is untouched. In a blueprint it is the top-level `"crop": {"top": 0.04, "extend": true}` (see the schema).
+
+### Hair Colour: thin curls and loose strands
+
+If the thin curl ends keep their old colour, raise **Thin strands** in the Hair Colour settings. Pixels of the hair's own colour that are joined to the hair the AI found are coloured too. The screen, the skin, the eyes and brows (inside the face) and anything not joined to the hair stay out. If dark clothes touching the hair start to take the colour, lower it again.

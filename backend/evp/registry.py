@@ -371,6 +371,7 @@ _reg(OpSpec("hair_colour", "Hair Colour", "Face", STAGE_UPSCALE + 2, "effects",
              "keep_shine": Param(N, 0.7, 0.0, 1.0, desc="Keep the shine white-ish (the highlights of real hair stay light instead of taking the colour)."),
              "brightness": Param(N, 0.0, -1.0, 1.0, desc="Make the hair lighter (+) or darker (-) on top of the colour."),
              "only_grey": Param(B, False, desc="Recolour only the grey / white strands (covers grey hair and leaves the rest as it is)."),
+             "thin_strands": Param(N, 0.0, 0.0, 1.0, desc="Catch the thin curls and loose strands the AI misses: pixels of the hair's own colour that are joined to the hair it found are coloured too (the screen and the skin are not). Raise it until the thin curl ends take the colour; too high can colour dark clothes touching the hair."),
              "edge": Param(N, 0.0, -1.0, 1.0, desc="Grow (+) or shrink (-) the area that counts as hair. Grow it if some hair keeps its old colour, shrink it if the skin or the background gets coloured."),
              "max_faces": Param(I, 3, 1, 8, desc="Recolour the hair of at most this many people per frame (the largest faces)."),
              "detection_confidence": Param(N, 0.6, 0.3, 0.95, desc="Face detector threshold (a head is found by its face). Lower finds small or turned faces but may misfire.")}))

@@ -145,6 +145,33 @@ def hanging_hair(top: np.ndarray, low: np.ndarray, above_y: int) -> np.ndarray:
     return union * joined
 
 
+def grow_thin_strands(rgb: np.ndarray, hair: np.ndarray, amount: float, faces=()) -> np.ndarray:
+    """thin curls the AI model misses: pixels that are closer to the hair's own colour than to the screen's, and are joined (strand by strand) to hair the model
+    did find, are added. Skin (much lighter), the screen (its own colour), the inside of the face (eyes, brows) and anything not joined to the hair stay out. amount 0 = unchanged."""
+    if amount <= 0: return hair
+    core = hair > 0.7
+    if int(core.sum()) < 300: return hair
+    lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
+    med = np.median(lab[core], axis=0)
+    r, g, b = (rgb[..., i].astype(np.int16) for i in range(3))
+    screen = (g > r + 40) & (g > b + 40)
+    if int(screen.sum()) < 500: return hair                                          # no screen to tell strands from: nothing to add safely
+    smed = np.median(lab[screen], axis=0)
+    d_hair = np.linalg.norm(lab - med, axis=2); d_screen = np.linalg.norm(lab - smed, axis=2)
+    tol = 14.0 + 46.0 * min(1.0, amount)
+    cand = (d_hair <= tol) & (d_hair < d_screen) & (lab[..., 0] <= med[0] + 34.0)
+    for b in faces:                                                                  # eyes, brows and lashes are as dark as hair: never inside the face itself
+        x, y, w, h = [float(v) for v in b[:4]]
+        cand[max(0, int(y + 0.05 * h)):max(0, int(y + 0.98 * h)), max(0, int(x + 0.06 * w)):max(0, int(x + 0.94 * w))] = False
+    cand = cv2.dilate(cand.astype(np.uint8), np.ones((3, 3), np.uint8))               # strands are 1-3 px wide: close the gaps compression leaves in them
+    reach = cand.astype(np.uint8) | core.astype(np.uint8)
+    n, lab_cc = cv2.connectedComponents(reach, connectivity=8)
+    touching = np.unique(lab_cc[core]); touching = touching[touching > 0]
+    grown = (np.isin(lab_cc, touching) & (cand > 0)).astype(np.float32)
+    grown = cv2.GaussianBlur(grown, (0, 0), 0.8)
+    return np.maximum(hair, grown * float(min(1.0, 0.5 + amount)))
+
+
 def hair_probability(rgb: np.ndarray, box, segment: Callable[[np.ndarray], np.ndarray], low: bool = False) -> tuple[np.ndarray, int, int, int]:
     """the refined hair probability of the square around a head, at the square's own size, and the square (x0, y0, side)"""
     x0, y0, s = square_for(box, rgb.shape[1], rgb.shape[0], low)
@@ -237,6 +264,7 @@ class HairColourer:
                 paste_max(part, pr, x0, y0)
             np.maximum(hair, hanging_hair(top, low, int(b[1] + b[3] * 0.5)), out=hair)
         if boxes: self.frames_with_faces += 1
+        if boxes: hair = grow_thin_strands(rgb, hair, float(self.p.get("thin_strands", 0.0)), boxes)
         if self.prev_mask is not None: hair = 0.7 * hair + 0.3 * self.prev_mask               # light smoothing over time (the model's edge jitters a little)
         self.prev_mask = hair
         mask = shape_mask(hair, float(self.p.get("edge", 0.0)))

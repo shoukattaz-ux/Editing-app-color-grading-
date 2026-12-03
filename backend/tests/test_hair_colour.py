@@ -285,3 +285,21 @@ def test_every_frame_of_every_part_of_a_clip_is_coloured(prep, media, tmp_path, 
         for j, im in enumerate(frames):
             changed = int((np.abs(im[:50].astype(int) - source[f0 + j][:50].astype(int)).sum(axis=2) > 90).sum())
             assert changed > 200, f"frame {f0 + j} of the part {t0}-{t1}s has no hair colour ({changed} changed pixels)"
+
+
+def test_thin_strands_joined_to_the_hair_are_caught_but_the_face_and_the_screen_are_not():
+    """a thin strand the model missed (same colour as the hair, joined to it) takes the colour with thin_strands; eyes inside the face box and the screen do not"""
+    import cv2
+    from evp.ml.hair_colour import grow_thin_strands
+    rgb = np.zeros((200, 200, 3), np.uint8); rgb[:] = (30, 160, 60)                    # a green screen
+    rgb[20:60, 60:140] = (110, 55, 30)                                                   # the hair the model found
+    cv2.line(rgb, (138, 59), (150, 180), (110, 55, 30), 2)                               # a thin strand hanging from it that the model missed
+    rgb[80:130, 60:140] = (225, 170, 150)                                                # a face
+    rgb[95:100, 75:90] = (40, 25, 20)                                                    # an eye, dark like hair
+    hair = np.zeros((200, 200), np.float32); hair[20:60, 60:140] = 1.0
+    face = (60, 75, 80, 60)
+    assert grow_thin_strands(rgb, hair, 0.0, [face]) is hair                             # off = unchanged
+    out = grow_thin_strands(rgb, hair, 0.8, [face])
+    assert out[150, 148] > 0.5                                                           # the strand is now hair
+    assert out[97, 80] < 0.1                                                             # the eye is not
+    assert out[170, 20] < 0.1 and out[150, 170] < 0.1                                    # the screen is not
