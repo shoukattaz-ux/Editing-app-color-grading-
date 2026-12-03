@@ -160,6 +160,42 @@
         "additionalProperties": false
       }
     },
+    "crop": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional: cut away the edges of the picture before any effect (e.g. the wall strip above a green screen). Each side is a fraction of the frame, 0-0.45. 'extend' fills the sides up to the output.resolution shape with 'fill' ('auto' = the colour at the picture's own edge, the green of the screen, so the key removes it; or #rrggbb). Done once, the same in preview and export; the whole video.",
+      "properties": {
+        "top": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.45
+        },
+        "bottom": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.45
+        },
+        "left": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.45
+        },
+        "right": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.45
+        },
+        "extend": {
+          "type": "boolean",
+          "default": false
+        },
+        "fill": {
+          "type": "string",
+          "default": "auto",
+          "description": "'auto' or #rrggbb"
+        }
+      }
+    },
     "operations": {
       "type": "array",
       "maxItems": 2000,

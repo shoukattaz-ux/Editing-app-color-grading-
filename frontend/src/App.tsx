@@ -195,6 +195,18 @@ function Editor({ api }: { api: Api }) {
     try { const r = await api.save(bp); onServer.current = false; setSaved(bp); setProject(p => p && { ...p, version: r.version, restored: false }); toast(`Saved (version ${r.version})`); } catch (e: any) { toast(e.message, "err"); }
   }, [api, bp, project, toast]);
 
+  /** the whole project (video, pictures, every effect) as one .evpack file: to keep, to move to another computer, or to hand over */
+  const packNow = useCallback(async () => {
+    if (!project) return;
+    const dir = await askPath("Choose the folder to save the project file in", "any"); if (!dir) return;
+    try {
+      await api.putBlueprint(bp);                                                     // exactly what is on the timeline now
+      const r = await api.packProject(dir);
+      const mb = (r.size / 1048576).toFixed(1);
+      toast(`Project file saved: ${r.path} (${mb} MB, ${r.files} file${r.files === 1 ? "" : "s"})` + (r.missing.length ? ` — NOT included, missing on disk: ${r.missing.join(", ")}` : ""), r.missing.length ? "err" : "ok");
+    } catch (e: any) { toast(e.message, "err"); }
+  }, [api, bp, project, askPath, toast]);
+
   // ---- proxy render / execute
   const pollJob = useCallback(async (j: JobState, onDone: (j: JobState) => void) => {
     setJob(j);
@@ -295,12 +307,12 @@ function Editor({ api }: { api: Api }) {
 
   // the Original view of a Video track with clips of several videos plays the joined clips (built by the engine, cached)
   const multi = m.isMultiSource(bp);
-  const seqKey = multi ? JSON.stringify([bp.clips, bp.assets]) : "";
+  const seqKey = multi ? JSON.stringify([bp.clips, bp.assets, bp.crop, bp.output?.resolution]) : "";
   const [seqUrl, setSeqUrl] = useState<{ key: string; url: string | null }>({ key: "", url: null });
   useEffect(() => {
     if (!multi || !project || !api) return; let alive = true;
     const h = setTimeout(() => {
-      api.sequence({ blueprint_version: bp.blueprint_version, assets: bp.assets, clips: bp.clips, operations: [] } as Blueprint)
+      api.sequence({ blueprint_version: bp.blueprint_version, assets: bp.assets, clips: bp.clips, crop: bp.crop, output: bp.output, operations: [] } as Blueprint)
         .then(r => { if (alive) setSeqUrl({ key: seqKey, url: r.multi && r.key ? api.sequenceUrl(r.key) : null }); }).catch(() => {});
     }, 700);
     return () => { alive = false; clearTimeout(h); };
@@ -422,6 +434,7 @@ function Editor({ api }: { api: Api }) {
           </div>}
         </span>
         <Btn icon="save" label="Save" onClick={save} title="Save (Ctrl+S)" />
+        <Btn icon="export" label="Project file" onClick={packNow} title="Save the whole project - your video, the pictures and every effect - as ONE .evpack file. Open it later (or on another computer) from the start screen: everything is back on the timeline, ready to edit." />
         <Btn icon="undo" onClick={doUndo} disabled={!hist.past.length} title="Undo (Ctrl+Z)" />
         <Btn icon="redo" onClick={doRedo} disabled={!hist.future.length} title="Redo (Ctrl+Y)" />
         <span className="spacer" />
@@ -802,6 +815,7 @@ function Welcome({ api, onOpen, toast, askPath }: { api: Api; onOpen: (p: Projec
           <div className="btn-row">
             <Btn icon="plus" label="Empty project" disabled={busy} onClick={() => go(() => api.quickProject())} title="Start without a video; add one later" />
             <Btn icon="folder" label="Open project…" disabled={busy} onClick={async () => { const p = await askPath("Open a .evproj folder", "any"); if (p) go(() => api.openProject(p)); }} />
+            <Btn icon="film" label="Open project file…" disabled={busy} onClick={async () => { const p = await askPath("Open a project file (.evpack)", "any"); if (p) go(() => api.unpackProject(p)); }} title="A single .evpack file made with the Project file button: the video, the pictures and all the effects come back, ready to edit" />
             <span className="spacer" />
             <button className="link" onClick={() => setAdv(a => !a)}>{adv ? "Hide" : "Name and folder…"}</button>
           </div>

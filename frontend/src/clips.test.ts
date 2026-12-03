@@ -53,3 +53,15 @@ describe("several videos on the Video track", () => {
     expect(m.simplifyClips(r.bp, D, F).clips).toBeUndefined();
   });
 });
+
+import { setCrop, isMultiSource, emptyBlueprint } from "./model";
+describe("crop of the frame", () => {
+  it("adds, changes and removes the crop; nothing set means no crop key", () => {
+    let b = setCrop(emptyBlueprint(), { top: 0.1 });
+    expect(b.crop).toEqual({ top: 0.1 }); expect(isMultiSource(b)).toBe(true);
+    b = setCrop(b, { extend: true, fill: "auto" });
+    expect(b.crop).toEqual({ top: 0.1, extend: true, fill: "auto" });
+    b = setCrop(b, { top: 0, extend: false });
+    expect("crop" in b).toBe(false); expect(isMultiSource(b)).toBe(false);
+  });
+});

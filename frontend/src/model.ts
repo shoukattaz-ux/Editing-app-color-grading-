@@ -247,7 +247,15 @@ export const durationOf = (d: Durations, source?: string): number =>
   typeof d === "number" ? (source ? Infinity : d) : source ? (d.of[source] ?? Infinity) : d.main;
 const mainDuration = (d: Durations) => (typeof d === "number" ? d : d.main);
 /** does the Video track hold another video than the project's own? */
-export const isMultiSource = (bp: Blueprint) => !!bp.clips?.some(c => c.source);
+export const isMultiSource = (bp: Blueprint) => !!bp.clips?.some(c => c.source) || !!bp.crop;
+/** crop of the frame (fractions 0-0.45 of each side); extend = fill the sides up to the output's shape in the screen's own colour; nothing set = no crop at all */
+export interface Crop { top?: number; bottom?: number; left?: number; right?: number; extend?: boolean; fill?: string }
+export function setCrop(bp: Blueprint, patch: Crop): Blueprint {
+  const c: Crop = { ...(bp.crop ?? {}), ...patch };
+  const empty = !(c.top || c.bottom || c.left || c.right) && !c.extend;
+  const { crop: _drop, ...rest } = bp;
+  return empty ? rest as Blueprint : { ...rest, crop: c } as Blueprint;
+}
 
 /** timeline layout: the clips back to back. No clips = one implicit clip covering the whole source. */
 export function layoutClips(bp: Blueprint, srcDuration: Durations, fps: number): Layout {

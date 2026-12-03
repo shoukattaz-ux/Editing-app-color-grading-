@@ -49,6 +49,11 @@ def json_schema_doc() -> dict:
                               "end": {**time, "description": "Source time after the clip's last frame. Omit for 'until the end of the source'."},
                               "label": {"type": "string"},
                               "source": {"type": "string", "description": "Optional: the id of a video asset this clip comes from (start/end are then times in THAT video). Omit for the project's own video."}}, "additionalProperties": False}},
+                "crop": {"type": "object", "additionalProperties": False,
+                         "description": "Optional: cut away the edges of the picture before any effect (e.g. the wall strip above a green screen). Each side is a fraction of the frame, 0-0.45. 'extend' fills the sides up to the output.resolution shape with 'fill' ('auto' = the colour at the picture's own edge, the green of the screen, so the key removes it; or #rrggbb). Done once, the same in preview and export; the whole video.",
+                         "properties": {"top": {"type": "number", "minimum": 0, "maximum": 0.45}, "bottom": {"type": "number", "minimum": 0, "maximum": 0.45},
+                                        "left": {"type": "number", "minimum": 0, "maximum": 0.45}, "right": {"type": "number", "minimum": 0, "maximum": 0.45},
+                                        "extend": {"type": "boolean", "default": False}, "fill": {"type": "string", "default": "auto", "description": "'auto' or #rrggbb"}}},
                 "operations": {"type": "array", "maxItems": 2000, "items": {
                     "type": "object", "required": ["id", "type"], "properties": {
                         "id": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,64}$"}, "type": {"enum": [t for t, s in OPERATIONS.items() if s.supported]},

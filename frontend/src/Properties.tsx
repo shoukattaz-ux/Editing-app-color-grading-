@@ -716,6 +716,26 @@ function ParamsSection({ title, collapsible, summary, children }: { title: strin
     </section>);
 }
 
+/** crop the frame (e.g. the wall strip above a green screen) and, if wanted, fill the sides up to the output's shape in the screen's own colour so the key removes them */
+function CropCard({ bp, edit }: { bp: Blueprint; edit: Edit }) {
+  const c = (bp.crop ?? {}) as m.Crop;
+  const set = (patch: m.Crop) => edit(b => m.setCrop(b, patch), "crop");
+  const side = (k: "top" | "bottom" | "left" | "right", label: string) => (
+    <label className="field" key={k}><span className="fl">{label} <em>{Math.round((c[k] ?? 0) * 100)}%</em></span>
+      <input type="range" min={0} max={45} value={Math.round((c[k] ?? 0) * 100)} aria-label={`Crop ${label}`} onChange={e => set({ [k]: +e.target.value / 100 })} onDoubleClick={() => set({ [k]: 0 })} /></label>);
+  const on = !!(c.top || c.bottom || c.left || c.right || c.extend);
+  return (
+    <details className="crop-card" open={on}>
+      <summary><b>Crop the frame</b>{on ? " · on" : ""}</summary>
+      <p className="muted">Cut away the edges of the picture (for example the wall above a green screen). The cut is done once, the same in the preview and in the export.</p>
+      {side("top", "Top")}{side("bottom", "Bottom")}{side("left", "Left")}{side("right", "Right")}
+      <label className="check"><input type="checkbox" checked={!!c.extend} onChange={e => set({ extend: e.target.checked })} /> Fill the sides up to the output shape</label>
+      {c.extend && <label className="field"><span className="fl">fill colour <em>{c.fill && c.fill !== "auto" ? c.fill : "automatic: the screen's own colour"}</em></span>
+        <div className="slider-row"><input type="color" value={c.fill && c.fill !== "auto" ? c.fill : "#2e932a"} onChange={e => set({ fill: e.target.value })} aria-label="Fill colour" /><Btn label="Automatic" onClick={() => set({ fill: "auto" })} /></div></label>}
+      {on && <Btn label="Remove the crop" onClick={() => edit(b => { const { crop: _x, ...rest } = b; return rest as Blueprint; }, "crop")} />}
+    </details>);
+}
+
 function OutputPanel({ bp, edit, video, layout }: { bp: Blueprint; edit: Edit; video: VideoInfo | null; layout: m.Layout }) {
   const o = bp.output ?? {};
   const set = (patch: Record<string, any>) => edit(b => m.setOutput(b, patch), "out");
@@ -736,6 +756,7 @@ function OutputPanel({ bp, edit, video, layout }: { bp: Blueprint; edit: Edit; v
       <label className="field"><span className="fl">quality (CRF) <em>lower = better</em></span><div className="slider-row"><input type="range" min={14} max={32} value={o.crf ?? 20} onChange={e => set({ crf: parseInt(e.target.value) })} /><input type="number" value={o.crf ?? 20} onChange={e => set({ crf: parseInt(e.target.value) || 20 })} /></div></label>
       <label className="field"><span className="fl">audio bitrate</span><select value={o.audio_bitrate ?? "192k"} onChange={e => set({ audio_bitrate: e.target.value })}>{["128k", "192k", "256k", "320k"].map(r => <option key={r}>{r}</option>)}</select></label>
       <label className="field"><span className="fl">encode speed</span><select value={o.preset ?? "medium"} onChange={e => set({ preset: e.target.value })}>{["ultrafast", "veryfast", "fast", "medium", "slow"].map(r => <option key={r}>{r}</option>)}</select></label>
+      <CropCard bp={bp} edit={edit} />
       {video && <p className="muted">Source: {video.width}×{video.height} · {video.fps} fps · {video.duration.toFixed(2)}s · {video.codec}{layout.cut ? ` · timeline after cuts: ${layout.duration.toFixed(2)}s (${layout.clips.length} clips)` : ""}</p>}
       {!video && <Empty icon="film" title="No source video">Import a video from the Media tab.</Empty>}
     </div>

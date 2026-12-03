@@ -15,7 +15,7 @@ from . import photo
 from .engine import prepare, render_frame, draft_plan, Job, JobManager
 from .media import probe, hardware_report, MediaError
 from .reporter import Reporter
-from .project import Project, ProjectError, RecentProjects
+from .project import Project, ProjectError, RecentProjects, safe_name
 from .registry import json_schema
 from .security import PathPolicy, safe_output_path, PathError
 
@@ -225,6 +225,32 @@ def create_app(token: str | None = None, data_dir: str | None = None) -> FastAPI
     def save_as(b: SaveAs):
         st.project = st.need_project().save_as(b.parent, b.name)
         st.recent.add(str(st.project.root), b.name)
+        return _project_json()
+
+    class PackReq(BaseModel):
+        path: str                      # the .evpack file to write (or a folder: then the project's name is used)
+
+    @app.post("/api/project/pack", dependencies=[api()])
+    def pack_project(b: PackReq):
+        """the whole project in ONE file: video, pictures and every effect on the timeline (as it is now, saved or not)"""
+        from . import pack
+        p = st.need_project()
+        t = Path(b.path).expanduser()
+        if t.is_dir(): t = t / (safe_name(p.data.get("name") or "Project") + pack.EXT)
+        if st.source and os.path.normcase(str(t.resolve())) == os.path.normcase(str(Path(st.source).resolve())):
+            raise HTTPException(422, {"errors": ["That would replace your video."]})
+        if t.exists(): raise HTTPException(409, {"errors": [f"A file with this name already exists: {t.name}. Choose another name."]})
+        try: return pack.pack(p, t)
+        except OSError as e: raise HTTPException(422, {"errors": [f"Could not write the file: {e}"]})
+
+    @app.post("/api/project/unpack", dependencies=[api()])
+    def unpack_project(b: PathBody):
+        """open a one-file project: a new project folder is made from it (in the projects folder) and opened"""
+        from . import pack
+        try: st.project = pack.unpack(b.path, _projects_dir())
+        except pack.ProjectError as e: raise HTTPException(422, {"errors": [str(e)]})
+        st.load_video()
+        st.recent.add(str(st.project.root), st.project.data["name"])
         return _project_json()
 
     @app.post("/api/project/recover", dependencies=[api()])

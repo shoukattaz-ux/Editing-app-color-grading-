@@ -455,3 +455,19 @@ Besides the main subject you can put a **second object** in the same scene. It i
 **Shadow and scene light for an object.** In the object's Properties: **Shadow** (with Shadow blur and how far it falls sideways and down) casts a soft shadow onto the scene behind it. **Ambient match** lets the scene's colour fall on the object, and **Light wrap** lets the scene's light wrap around its edges, so it looks like it belongs to the scene and not like a cut-out.
 
 **Motion path.** Position (X, Y), Size, Rotation and Opacity can be animated like other effects: press the stopwatch next to a value, move the playhead, and drag the object on the picture (or change the value) to add a keyframe there. The object glides between the keyframes. For a rotation that changes over time the object is rotated about its centre.
+
+## One-file projects (.evpack)
+
+**Project file** (top bar) saves your whole project in ONE file: the video, the background pictures and every effect on the timeline. Choose a folder and the file is named after the project. Nothing is overwritten: if the name exists you are asked to choose another.
+
+To open it, on the start screen press **Open project file…** and choose the `.evpack`. A *new* project is made from it (your other projects are not touched), with the video and pictures inside it and every effect back on the timeline, ready to change. This is also how an edit made for you by someone else (or by Claude) reaches you: you get one file, open it, and adjust whatever you like.
+
+* The previews and analyses are not stored in the file; they are made again on the first preview or export.
+* The file is checked when it is opened: only its own video, pictures and timeline are read, anything else inside is refused.
+* A picture or video that was missing on disk when the file was made is not in it; the message tells you which.
+
+## Crop the frame
+
+**Output settings → Crop the frame** (select nothing on the timeline to see it) cuts away the edges of the picture: top, bottom, left, right, in per cent. Use it for the wall strip above a green screen. **Fill the sides up to the output shape** extends the picture sideways (or up and down) in the screen's own colour until it has the shape of the output size you chose, so the green-screen key removes the extension too and the subject sits on the new background without black bars. The fill colour can be set by hand.
+
+The crop is made once, before every other effect, so the preview and the export are identical, and the sound is untouched. In a blueprint it is the top-level `"crop": {"top": 0.04, "extend": true}` (see the schema).

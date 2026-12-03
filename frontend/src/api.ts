@@ -80,6 +80,10 @@ export class Api {
   recent(): Promise<{ path: string; name: string; modified?: number; unsaved?: boolean }[]> { return this.req("GET", "/api/project/recent"); }
   newProject(parent: string, name: string, source?: string): Promise<ProjectState> { return this.req("POST", "/api/project/new", { parent, name, source: source || null }); }
   openProject(path: string): Promise<ProjectState> { return this.req("POST", "/api/project/open", { path }); }
+  /** the whole project (video, pictures, every effect) as ONE .evpack file */
+  packProject(path: string): Promise<{ path: string; size: number; files: number; missing: string[] }> { return this.req("POST", "/api/project/pack", { path }); }
+  /** open a .evpack: a new project is made from it */
+  unpackProject(path: string): Promise<ProjectState> { return this.req("POST", "/api/project/unpack", { path }); }
   setSource(path: string): Promise<ProjectState> { return this.req("POST", "/api/project/source", { path }); }
   putBlueprint(blueprint: Blueprint, ui?: any, clean = false) { return this.req("PUT", "/api/project/blueprint", { blueprint, ui, clean }); }
   save(blueprint: Blueprint, ui?: any): Promise<{ version: number }> { return this.req("POST", "/api/project/save", { blueprint, ui }); }
