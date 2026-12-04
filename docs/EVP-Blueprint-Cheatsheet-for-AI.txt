@@ -1,0 +1,375 @@
+EVP EDITOR - BLUEPRINT CHEAT SHEET FOR AI MODELS (plain text, complete, generated from the program's own registry)
+
+YOU write ONE JSON object (a 'blueprint'); the program validates it strictly and runs it. Use ONLY the operation types and parameter names below.
+Never invent names, never nest objects inside parameters, stay inside the ranges. Output only the JSON (no comments), then list any wish you could not map.
+
+TOP LEVEL: {"blueprint_version":"1.0" (required), "project":{"name":..}, "output":{..}, "assets":[..], "clips":[..], "crop":{..}, "operations":[..]}
+output: resolution "source"|"WxH" (even, 64..7680x4320); fps "source"|1..120; format mp4|mov|webm; codec h264|h265|prores|prores4444|vp9_alpha (prores* need mov; vp9_alpha needs webm); crf 0..51 (17-20 high quality); preset ultrafast|veryfast|fast|medium|slow
+assets: [{"id":"bg","type":"image|video|lut","path":"assets/file.png"}] relative paths only; operations refer to assets by id.
+clips: [{"id":"a","start":0,"end":12.5},{"id":"b","source":"<video asset id>","start":0,"end":5}] (cuts / joined videos). Operation times are then on the cut timeline.
+crop (top-level, NOT an operation): {"top":0..0.45,"bottom":..,"left":..,"right":..,"extend":true|false,"fill":"auto"|"#rrggbb"}
+operation: {"id":unique [A-Za-z0-9_.-], "type":..., "start":seconds (0 = from the beginning), "end":seconds (omit = to the end), "parameters":{flat}, "depends_on":[ids], "keyframes":{param:[{"time":s,"value":n,"easing":"linear|hold|ease_in|ease_out|ease_in_out"}]} (only params marked [anim]), "enabled":true}
+RULES: background_replacement depends_on its key (background_removal/chroma_key). studio_look depends_on the background_replacement it finishes. Chain order: key -> background -> AI detail -> hair/face tools -> studio_look last.
+Plain grade with no new background: use color_grading, not studio_look. Green screen: background_removal mode 'screen' (edge_shrink 0, hair_detail 0.6-1 for hair). No screen: mode 'ai'.
+hair_colour: strength 0.3 = 30%; two colours = two steps; max_faces 1 if another person is in the shot; thin_strands 0.6-0.9 for thin curls.
+Colour values are '#rrggbb'. [anim] = animatable. Defaults are used for omitted parameters. 'None' default = automatic / unset.
+
+OPERATIONS (name type default range/values  - meaning):
+
+## chroma_key - Chroma Key: Key out a solid colour (green/blue screen) and composite on a background colour or the next replacement.
+   (provides a transparent layer for background_replacement)
+  amount number default=1.0 0.0 … 1.0 x - Master amount: how much of the removal applies
+  key_color color default=#00ff00 #rrggbb / green / blue / ... - Colour to remove: '#rrggbb', 'green' or 'blue'
+  similarity [anim] number default=0.12 0.01 … 1.0 - How close a pixel must be to the key colour to become transparent
+  blend [anim] number default=0.08 0.0 … 1.0 - Soft transition between keyed and kept pixels
+  spill_suppression boolean default=true true / false - Remove green/blue colour cast from the subject's edges
+  spill_strength [anim] number default=0.5 0.0 … 1.0 - Despill mix strength
+  edge_erode integer default=0 0 … 10 px - Shrink the matte to remove fringe
+  edge_feather number default=0.0 0.0 … 20.0 px - Gaussian softening of the matte edge
+  background_color color default=#000000 #rrggbb / green / blue / ... - Fill used when no background_replacement consumes this key
+
+## matte_mask - Garbage / Keep Mask: Correct a key by hand with a shape.
+  mode enum default=garbage garbage, keep - garbage = always removed; keep = always kept
+  shape enum default=rect rect, ellipse, polygon - rect and ellipse use x, y, width, height; polygon uses `polygon`
+  x number default=0.0 0.0 … 1.0 - [rect, ellipse] left edge, fraction of the frame width
+  y number default=0.0 0.0 … 1.0 - [rect, ellipse] top edge, fraction of the frame height
+  width number default=0.15 0.0 … 1.0 - [rect, ellipse] width, fraction of the frame width
+  height number default=1.0 0.0 … 1.0 - [rect, ellipse] height, fraction of the frame height
+  polygon points default=none list of numbers or [x,y] points - [polygon] 3 to 64 corner points [[x, y], ...], each 0-1 (fractions of the frame)
+  feather number default=6.0 0.0 … 60.0 px at 1080p - Soft edge of the shape, so the correction blends in
+  invert boolean default=false true / false - Apply the mask OUTSIDE the shape instead of inside (e.g
+
+## background_removal - Background Removal: Remove the background.
+   (provides a transparent layer for background_replacement)
+  amount number default=1.0 0.0 … 1.0 x - Master amount: how much of the removal applies
+  mode enum default=chroma chroma, ai, screen - 'screen' = professional green/blue-screen key (hair-level partial transparency, automatic screen colour, uneve
+  auto_screen boolean default=true true / false - [screen] Find the screen colour automatically (and follow it over time)
+  fill_holes boolean default=false true / false - [screen] Fill tiny enclosed see-through spots inside the subject (key noise on green-ish clothing)
+  edge_shrink number default=0.0 0.0 … 5.0 px - [screen] Pull the matte edge inward to remove a remaining fringe
+  edge_soften number default=0.0 0.0 … 10.0 px - [screen] Soften the matte edge
+  hair_detail number default=0.0 0.0 … 1.0 - [screen] HAIR DETAIL: also run the AI matting model and let it RESTORE what the key lost in a band around the 
+  hair_width number default=16.0 2.0 … 60.0 px at 1080p - [screen, hair_detail] How far from the edge (outside, and a little inside) the AI may restore strands
+  clean_plate_asset_id asset default=none asset id (image, video) - [screen] CLEAN PLATE: a recording (or picture) of the EMPTY screen with the same camera, framing and lighting
+  clean_plate_strength number default=1.0 0.0 … 1.0 - [screen] How much of the clean plate to use (1 = fully, 0 = ignore it)
+  temporal_smooth number default=0.5 0.0 … 1.0 - [screen] Calm edge flicker on still parts of the picture; moving edges pass through unsmoothed
+  model enum default=rvm rvm - [ai] Matting model
+  detail enum default=fast fast, balanced, high - [ai] Network resolution
+  matte_threshold number default=0.03 0.0 … 0.5 - [ai, screen] Alpha below this becomes fully transparent (removes faint background haze)
+  solidity number default=0.0 0.0 … 1.0 - [ai, screen] Make partly see-through areas inside the person solid: motion-blurred hands, fine fabric
+  despeckle boolean default=true true / false - [ai, screen] Remove background blobs that are not connected to the person
+  edge_color_fix boolean default=true true / false - [ai, screen] Replace old-background colour in soft hair edges with the estimated foreground colour (removes ha
+  quality enum default=high draft, standard, high - [chroma] Higher = more edge processing
+  edge_refinement boolean default=true true / false - [chroma] Erode + feather the matte edge
+  key_color color default=#00ff00 #rrggbb / green / blue / ... - Colour to remove: '#rrggbb', 'green' or 'blue'
+  similarity [anim] number default=0.12 0.01 … 1.0 - How close a pixel must be to the key colour to become transparent
+  blend [anim] number default=0.08 0.0 … 1.0 - Soft transition between keyed and kept pixels
+  spill_suppression boolean default=true true / false - Remove green/blue colour cast from the subject's edges
+  spill_strength [anim] number default=0.5 0.0 … 1.0 - Despill mix strength
+  background_color color default=#000000 #rrggbb / green / blue / ... - Fill used when no background_replacement consumes this removal
+
+## background_replacement - Background Replacement: Place the keyed subject over an image, video or solid colour.
+  asset_id asset default=none asset id (image, video) - Background asset
+  color color default=#000000 #rrggbb / green / blue / ... - Solid background if no asset_id
+  fit enum default=cover cover, contain, stretch - 
+  scale [anim] number default=1.0 0.1 … 4.0 - Additional zoom on the background
+  offset_x [anim] number default=0.0 -1.0 … 1.0 - Horizontal shift as fraction of frame width
+  offset_y [anim] number default=0.0 -1.0 … 1.0 - Vertical shift as fraction of frame height
+  blur number default=0.0 0.0 … 50.0 px - Gaussian background blur (fake depth of field)
+  brightness [anim] number default=0.0 -1.0 … 1.0 - Background brightness to match the subject
+  saturation [anim] number default=1.0 0.0 … 3.0 - Background saturation to match the subject
+  subject_scale number default=1.0 0.3 … 2.5 - Resize the keyed subject (1 = as filmed)
+  subject_x number default=0.0 -1.0 … 1.0 - Move the subject sideways, fraction of frame width
+  subject_y number default=0.0 -1.0 … 1.0 - Move the subject up (-) or down (+), fraction of frame height
+  subject_anchor enum default=bottom bottom, center - Point that stays put when the subject is resized
+  shadow number default=0.0 0.0 … 1.0 - Opacity of a soft cast shadow of the subject on the background (0 = off)
+  shadow_blur number default=28.0 1.0 … 100.0 px at 1080p - Softness of the shadow; bigger = a wall further behind the subject
+  shadow_dx number default=0.03 -0.3 … 0.3 - Shadow offset sideways, fraction of frame width (opposite the key light)
+  shadow_dy number default=0.02 -0.3 … 0.3 - Shadow offset downward, fraction of frame height
+  floor_y number default=none 0.0 … 1.0 - [reflection, contact shadow] Where the floor is, as a fraction of the frame height from the top
+  reflection number default=0.0 0.0 … 1.0 - Floor reflection: the subject mirrored about the floor line, fading with distance
+  reflection_length number default=0.25 0.05 … 0.8 - [reflection] How far down the reflection reaches, as a fraction of the frame height
+  reflection_blur number default=6.0 0.0 … 40.0 px at 1080p - [reflection] Softness of the reflection (a polished floor is sharp, a matte floor blurry)
+  contact_shadow number default=0.0 0.0 … 1.0 - Contact shadow: a tight dark blob under the feet, made from the lowest slice of the subject, so it follows eve
+  contact_height number default=0.03 0.005 … 0.2 - [contact shadow] How tall a slice of the subject (above the floor line) makes the shadow, as a fraction of the
+  contact_blur number default=10.0 1.0 … 60.0 px at 1080p - [contact shadow] Softness; wider and softer for a diffuse light, tighter for a hard one
+
+## layer - Second Object: A SECOND OBJECT in the scene: a video or a picture shot on a green screen (a dinosaur, a prop, another person).
+  asset_id asset default=none asset id (image, video) REQUIRED - The object's video or picture (shot on a green screen)
+  key boolean default=true true / false - Remove the screen colour
+  key_color color default=#00ff00 #rrggbb / green / blue / ... - The screen colour to remove: '#rrggbb', 'green' or 'blue'
+  similarity number default=0.12 0.01 … 1.0 - How close a pixel must be to the screen colour to become transparent
+  blend number default=0.08 0.0 … 1.0 - Soft transition between removed and kept pixels
+  spill_suppression boolean default=true true / false - Remove the green / blue colour cast from the object's edges
+  spill_strength number default=0.7 0.0 … 1.0 - Despill strength (0.7 removes the green fringe of most footage)
+  edge_erode integer default=0 0 … 10 px - Shrink the cut-out to remove a fringe
+  edge_feather number default=0.6 0.0 … 20.0 px - Soften the edge of the cut-out (a little softness hides the keying line)
+  x [anim] number default=0.0 -1.5 … 1.5 - Move the object sideways (fraction of the frame width; 0 = centred)
+  y [anim] number default=0.0 -1.5 … 1.5 - Move the object up (-) or down (+) (fraction of the frame height)
+  scale [anim] number default=0.5 0.02 … 4.0 - Size of the object (1 = it fits the whole frame)
+  rotation [anim] number default=0.0 -180.0 … 180.0 deg - Rotate the object (clockwise)
+  flip boolean default=false true / false - Mirror the object left to right
+  anchor enum default=bottom bottom, center - The point x and y are measured from: 'bottom' puts the object's feet on the bottom of the frame, 'center' cent
+  opacity [anim] number default=1.0 0.0 … 1.0 - Transparency of the object (1 = solid)
+  order enum default=behind behind, front - behind = between the background and the main subject; front = in front of the main subject
+  shadow number default=0.0 0.0 … 1.0 - A soft shadow cast by the object onto the scene behind it (0 = none)
+  shadow_blur number default=28.0 1.0 … 120.0 px - How soft the shadow is
+  shadow_dx number default=0.03 -0.5 … 0.5 - How far the shadow falls sideways (fraction of the frame width)
+  shadow_dy number default=0.02 -0.5 … 0.5 - How far the shadow falls down (fraction of the frame height)
+  ambient_match number default=0.0 0.0 … 1.0 - The scene's colour falls on the object (its light colour is picked up from the background behind it), so it be
+  light_wrap number default=0.0 0.0 … 1.0 - The scene's light wraps around the object's edges, which removes the 'cut-out' look
+
+## color_grading - Color Grading: Exposure, contrast, tone, white balance, saturation, LGG, RGB curves, LUT, presets.
+  amount number default=1.0 0.0 … 1.5 x - Master amount
+  auto_enhance number default=0.0 0.0 … 1.5 - AUTO ENHANCE master slider: the clip is measured (haze, colour cast, exposure, contrast, colourfulness) and th
+  cinematic number default=0.0 0.0 … 1.5 - CINEMATIC LOOK: a real film grade in one control - filmic tone curve (soft lifted blacks, rolled-off highlight
+  cinematic_style enum default=teal_orange teal_orange, moody, golden, bleach - [cinematic] teal_orange = the blockbuster look (teal shadows, warm skin); moody = darker, muted, cold shadows;
+  letterbox enum default=none none, 2.39, 2.0, 1.85 - Black cinema bars top and bottom so the picture shows at this aspect ratio (2.39 = anamorphic widescreen)
+  apply_to enum default=both both, subject, background - Where this grade (and its auto_enhance) applies: both = the whole picture; subject = only the keyed person / o
+  layer_id string default=none  - Grade ONLY this second object: the id of a Second Object (layer)
+  same_as string default=none  - Use the settings of another Color Grading (its id) as this grade's own, so one grade can drive several parts o
+  enhance_style enum default=crisp natural, crisp, vivid - [auto_enhance] natural = gentle, keeps the mood; crisp = clean, cool and sharp (a clear-day look); vivid = mor
+  preset enum default=none none, cinematic_teal_orange, warm_film, cool_blue, bleach_bypass, faded_matte, high_contrast_bw - Starting look; individual controls are applied on top
+  exposure [anim] number default=0.0 -3.0 … 3.0 EV - Exposure compensation in stops
+  contrast [anim] number default=1.0 0.0 … 3.0 - 1.0 = unchanged
+  brightness [anim] number default=0.0 -1.0 … 1.0 - 
+  highlights [anim] number default=0.0 -1.0 … 1.0 - Lift (+) or pull down (-) highlights
+  shadows [anim] number default=0.0 -1.0 … 1.0 - Lift (+) or crush (-) shadows
+  whites [anim] number default=0.0 -1.0 … 1.0 - 
+  blacks [anim] number default=0.0 -1.0 … 1.0 - 
+  temperature [anim] number default=0.0 -100.0 … 100.0 - -100 cool (blue) 
+  tint [anim] number default=0.0 -100.0 … 100.0 - -100 green 
+  saturation [anim] number default=1.0 0.0 … 3.0 - 1.0 = unchanged
+  vibrance [anim] number default=0.0 -2.0 … 2.0 - 
+  gamma [anim] number default=1.0 0.1 … 5.0 - 
+  texture number default=0.0 -1.0 … 1.0 - Fine/medium detail on the brightness only (skin pores, fabric, hair): + sharpens it, - smooths it
+  clarity number default=0.0 -1.0 … 1.0 - Broad local contrast on the brightness only (punch, depth): + adds it, - softens it to a dreamy look
+  dehaze number default=0.0 -1.0 … 1.0 - + removes a milky veil (deeper blacks, more contrast and colour in hazy areas), - adds haze
+  lift points default=none list of numbers or [x,y] points - [r,g,b] each -1..1
+  gamma_rgb points default=none list of numbers or [x,y] points - [r,g,b] each -1..1
+  gain points default=none list of numbers or [x,y] points - [r,g,b] each -1..1
+  curve_master points default=none list of numbers or [x,y] points - Master curve control points [[x,y],...] in 0..1
+  curve_red points default=none list of numbers or [x,y] points - Red curve control points [[x,y],...] in 0..1
+  curve_green points default=none list of numbers or [x,y] points - Green curve control points [[x,y],...] in 0..1
+  curve_blue points default=none list of numbers or [x,y] points - Blue curve control points [[x,y],...] in 0..1
+  lut_asset_id asset default=none asset id (lut) - A .cube/.3dl LUT asset to apply
+  lut_intensity number default=1.0 0.0 … 1.0 - Blend between graded-without-LUT and LUT
+
+## studio_look - Studio Look: One-step 'real studio' finish.
+  amount number default=1.0 0.0 … 1.5 x - Master amount
+  preset enum default=studio_warm none, studio_warm, studio_cool, cinematic, clean_bright - Starting look
+  light_master number default=1.0 0.0 … 1.5 x - MASTER LIGHT: one slider for all the lights of this effect
+  ambient_match number default=none 0.0 … 1.0 - [needs background_replacement] Subject picks up the background's colour cast, following where the light is in 
+  light_wrap number default=none 0.0 … 1.0 - [needs background_replacement] Background light spilling over the subject's edges - removes the 'cut-out' look
+  wrap_width number default=none 1.0 … 60.0 px at 1080p - [needs background_replacement] How far the light wrap reaches into the subject
+  depth number default=none 0.0 … 1.0 - [needs background_replacement] Extra background softness (depth of field) so the subject stands out
+  contrast number default=none 0.0 … 1.0 - S-curve strength
+  shadow_tint color default=none #rrggbb / green / blue / ... - Colour pushed into the shadows (only its hue matters)
+  highlight_tint color default=none #rrggbb / green / blue / ... - Colour pushed into the highlights (only its hue matters)
+  tint_amount number default=none 0.0 … 1.0 - Strength of the split-tone
+  glow number default=none 0.0 … 1.0 - Soft bloom around bright areas (lamps, screens)
+  glow_threshold number default=none 0.3 … 0.95 - Brightness above which the glow starts
+  glow_radius number default=none 1.0 … 60.0 px at 1080p - Glow spread
+  vignette number default=none 0.0 … 1.0 - Darken the frame edges
+  clarity number default=none 0.0 … 1.0 - Local contrast (mid-frequency sharpening)
+  grain number default=none 0.0 … 1.0 - Fine film grain; also hides banding and the 'digital' look of a composite
+  saturation number default=none 0.5 … 1.5 - Overall saturation
+  auto_match number default=0.0 0.0 … 1.0 - Measure the background (and the subject) and set the controls you did not set yourself, the way a colourist re
+  subject_exposure number default=none -1.5 … 1.5 EV - [needs background_replacement] Brighten or darken only the subject to sit naturally in the scene
+  reference_asset_id asset default=none asset id (image) - A reference picture whose overall colour and tone you want
+  reference_strength number default=0.8 0.0 … 1.0 - How much of the measured correction to apply
+  camera_match number default=0.0 0.0 … 1.0 - [needs background_replacement] CAMERA MATCH: measure how the camera 'saw' the subject and the background (shar
+  match_softness number default=none -3.0 … 6.0 px at 1080p - [needs background_replacement] Blur (+) or sharpen (-) the SUBJECT only (its edge too)
+  subject_grain number default=none 0.0 … 2.0 - [needs background_replacement] Film grain / sensor noise added to the subject only (1.0 = about 4.6 levels of 
+  background_grain number default=none 0.0 … 2.0 - [needs background_replacement] Grain added to the background only, so a clean picture gets the noise of the fo
+  match_blacks number default=none -0.25 … 0.25 - [needs background_replacement] Move the SUBJECT's black point to the scene's: + lifts blacks (a milky / faded 
+  light_pattern number default=0.0 0.0 … 1.0 - [needs background_replacement] LIGHT PATTERN: moving ripple light (caustics, like sun through water) projected
+  light_pattern_scale number default=1.0 0.3 … 3.0 - [light_pattern] Size of the ripples (1 = about nine cells across the frame; larger = bigger, calmer ripples)
+  light_pattern_speed number default=1.0 0.0 … 3.0 - [light_pattern] How fast the ripples move (0 = a still pattern)
+  light_pattern_falloff number default=0.6 0.0 … 1.0 - [light_pattern] How much weaker the light is towards the bottom of the frame (it comes from above): 0 = even, 
+  light_pattern_style enum default=ripples ripples, solid, particles - [light_pattern] ripples = a moving web of thin bright lines (caustics); solid = hard-edged moving patches of l
+  light_pattern_color color default=#ffffff #rrggbb / green / blue / ... - [light_pattern] Colour of the light
+  light_pattern_color2 color default=none #rrggbb / green / blue / ... - [light_pattern] Optional second colour for the darker ground between the lit parts (e.g
+  light_pattern_spread number default=0.15 0.0 … 1.0 - [light_pattern] How far the light spreads: 0 = crisp lines / hard edges, 1 = a wide soft glow
+  light_pattern_warp number default=1.0 0.0 … 2.0 - [light_pattern, ripples / solid] How strongly the pattern bends and wobbles (0 = straight regular lines, 2 = h
+  light_pattern_on enum default=subject subject, background, both - [light_pattern] Where the light falls
+  colour_light number default=0.0 0.0 … 1.0 - [needs background_replacement] COLOUR LIGHTS: stage-style coloured lights on the SUBJECT only (e.g
+  colour_light_color_a color default=#19b8ff #rrggbb / green / blue / ... - [colour_light] Colour of light A (default cyan-blue)
+  colour_light_side_a enum default=left left, right, top, bottom, off - [colour_light] Which side light A comes from (off = unused)
+  colour_light_color_b color default=#b01cff #rrggbb / green / blue / ... - [colour_light] Colour of light B (default magenta-purple)
+  colour_light_side_b enum default=right left, right, top, bottom, off - [colour_light] Which side light B comes from (off = unused)
+  colour_light_reach number default=0.5 0.0 … 1.0 - [colour_light] How far each light reaches across the subject (0 = only the near edge, 1 = across the whole sub
+  colour_light_place enum default=fixed fixed, follow, zone - [colour_light] Where the lights sit
+  colour_light_zone_x0 number default=0.25 0.0 … 1.0 - [colour_light, place=zone] Left edge of your zone, as a fraction of the frame width
+  colour_light_zone_y0 number default=0.1 0.0 … 1.0 - [colour_light, place=zone] Top edge of your zone, as a fraction of the frame height
+  colour_light_zone_x1 number default=0.75 0.0 … 1.0 - [colour_light, place=zone] Right edge of your zone (fraction of the frame width; must be larger than colour_li
+  colour_light_zone_y1 number default=0.9 0.0 … 1.0 - [colour_light, place=zone] Bottom edge of your zone (fraction of the frame height; must be larger than colour_
+  colour_light_zone_soft number default=0.3 0.0 … 1.0 - [colour_light, place=zone] How softly the light fades out at the zone's edges (0 = a hard edge)
+  colour_light_edge number default=0.6 0.0 … 1.0 - [colour_light] Extra glow along the subject's outline on the side facing each light (rim light on jaw, cheek a
+  colour_zones boxes default=none  - [colour_light] MANY BOXES: up to 6 extra coloured lights, each confined to its own rectangle (fractions of the
+  light_pattern_asset_id asset default=none asset id (image, video) - [light_pattern] Your own light pattern (a picture or a looping video: bright web / rays on a dark ground) inst
+  fringe number default=0.0 0.0 … 4.0 px at 1080p - Colour fringing of a lens (lateral chromatic aberration): red and blue separate from green towards the frame e
+
+## video_enhancement - Video Enhancement: Noise reduction, sharpening and basic stabilisation (classical algorithms; limited by source quality).
+  denoise number default=0.0 0.0 … 1.0 - hqdn3d strength
+  sharpen number default=0.0 0.0 … 2.0 - Unsharp-mask amount
+  stabilize boolean default=false true / false - Single-pass deshake
+  stabilize_strength integer default=16 1 … 64 - Max shift in px searched by deshake
+
+## smart_hdr - Smart HDR: Fixes backlit and high-contrast shots area by area: dark regions (a face in shadow, dark clothes) are brightened and bright regions (sky, a sunlit wall) are held back, while fine detail and colour are kept.
+  amount number default=0.7 0.0 … 1.0 - Overall strength (0 = off)
+  shadows number default=0.6 0.0 … 1.0 - How much the dark regions are brightened
+  highlights number default=0.5 0.0 … 1.0 - How much the bright regions are held back (more sky / wall detail)
+  size number default=0.5 0.0 … 1.0 - Size of the regions that are balanced: small = more local (more 'HDR' look), large = more natural
+
+## portrait_blur - Portrait Mode (background blur): Keeps the person sharp and blurs the REAL background behind them, like a portrait lens - no green screen needed.
+  blur number default=0.6 0.0 … 1.0 - How strongly the background is blurred (0 = sharp, 1 = very soft, like a wide-open lens)
+  falloff number default=0.5 0.0 … 1.0 - Depth: background close to the person is a little less blurred than background far away, like a real lens (0 =
+  edge number default=0.3 0.0 … 1.0 - Softness of the transition between the sharp person and the blurred background (hair edges)
+  model enum default=rvm rvm - Matting model that finds the person
+  detail enum default=fast fast, balanced, high - Network resolution of the person detection (fast is the most robust on busy backgrounds)
+  matte_threshold number default=0.03 0.0 … 0.5 - Faint detections below this count as background
+  solidity number default=0.3 0.0 … 1.0 - Makes partly see-through parts of the person solid (so a moving hand stays sharp)
+  despeckle boolean default=true true / false - Ignore small detections that are not connected to the person
+  edge_color_fix boolean default=true true / false - Between fine hair strands, use the person's estimated colour instead of the old sharp background, so the blur 
+
+## text_overlay - Text Overlay: Draw static text.
+  text string default=none  REQUIRED - Text to draw (max 500 chars)
+  font_size [anim] integer default=48 8 … 400 - 
+  color color default=#ffffff #rrggbb / green / blue / ... - 
+  x [anim] number default=0.5 0.0 … 1.0 - Horizontal anchor (fraction, centred)
+  y [anim] number default=0.85 0.0 … 1.0 - Vertical anchor (fraction, centred)
+  opacity [anim] number default=1.0 0.0 … 1.0 - Text opacity (keyframe it for fade in/out titles)
+  box boolean default=true true / false - Draw a translucent box behind the text
+  box_opacity [anim] number default=0.5 0.0 … 1.0 - 
+
+## audio_gain - Audio Gain: Change volume over a range.
+  gain_db [anim] number default=0.0 -60.0 … 24.0 dB - 
+  fade_in number default=0.0 0.0 … 30.0 s - 
+  fade_out number default=0.0 0.0 … 30.0 s - 
+
+## audio_denoise - Noise Removal: Removes background noise from the sound: fans, air conditioning, traffic, hiss, room echo noise and electrical hum.
+  method enum default=voice voice, standard - voice = AI speech denoiser (RNNoise, a 0.3 MB model downloaded once): strong, for talking; standard = spectral
+  strength number default=0.85 0.0 … 1.0 - How much noise is removed
+  remove_rumble boolean default=true true / false - Cut very low rumble (wind, traffic, desk bumps) below 80 Hz
+  remove_hum enum default=off off, 50, 60 - Remove electrical hum: 50 Hz (Europe, Asia, Africa, Pakistan, India) or 60 Hz (Americas), with its first harmo
+  even_volume boolean default=false true / false - Even out the loudness to a standard level for online video (-16 LUFS, peaks below -1.5 dB), so quiet and loud 
+
+## face_restoration - AI Face Restoration: AI face restoration (GFPGAN): rebuilds sharp eyes, eyebrows, hair strands, beard and skin detail of small, soft or noisy faces, like phone 'enhance' apps.
+  model enum default=gfpgan gfpgan, gpen512, codeformer - Which face AI: gfpgan = natural and safe (default, Apache licence); gpen512 = the strongest redrawn detail, th
+  fidelity number default=0.6 0.0 … 1.0 - [codeformer] 0 = the AI's more redrawn face, 1 = stays closest to your own face
+  strength number default=0.8 0.0 … 1.0 - How much of the restored face replaces the original (0 = off)
+  identity number default=0.5 0.0 … 1.0 - Keep the original look: 0 = the AI's face as it is (can change skin tone and features slightly), 1 = only the 
+  max_faces integer default=3 1 … 8 - Restore at most this many faces per frame (the largest ones)
+  min_face integer default=96 24 … 400 px - Faces narrower than this are skipped: on a small or blurry face the AI invents a different face
+  detection_confidence number default=0.6 0.3 … 0.95 - Face detector threshold
+
+## hair_colour - Hair Colour: Changes the colour of a person's hair (black to brown, blonde, red, a fantasy colour...) and keeps its real strands, shine and shadows.
+  color color default=#5a3825 #rrggbb / green / blue / ... - The new hair colour
+  strength number default=0.9 0.0 … 1.0 - How much of the new colour replaces the old (0 = off)
+  lighten number default=0.6 0.0 … 1.0 - How far the hair's brightness moves to the new colour's brightness
+  intensity number default=1.0 0.0 … 1.5 - How vivid the new colour is
+  keep_shine number default=0.7 0.0 … 1.0 - Keep the shine white-ish (the highlights of real hair stay light instead of taking the colour)
+  brightness number default=0.0 -1.0 … 1.0 - Make the hair lighter (+) or darker (-) on top of the colour
+  only_grey boolean default=false true / false - Recolour only the grey / white strands (covers grey hair and leaves the rest as it is)
+  thin_strands number default=0.0 0.0 … 1.0 - Catch the thin curls and loose strands the AI misses: pixels of the hair's own colour that are joined to the h
+  edge number default=0.0 -1.0 … 1.0 - Grow (+) or shrink (-) the area that counts as hair
+  max_faces integer default=3 1 … 8 - Recolour the hair of at most this many people per frame (the largest faces)
+  detection_confidence number default=0.6 0.3 … 0.95 - Face detector threshold (a head is found by its face)
+
+## skin_retouch - Skin Retouch: Gently smooths the skin of each face (pores, small blemishes, uneven texture) while the eyes, eyebrows, lips, beard and hair stay sharp.
+  amount number default=0.5 0.0 … 1.0 - How much the skin is smoothed (0 = off)
+  texture number default=0.35 0.0 … 1.0 - How much of the natural skin texture is kept (more = more natural, less = smoother)
+  size number default=0.5 0.0 … 1.0 - Size of what is smoothed: small = pores and fine texture only, large = also larger blemishes and blotches
+  feather number default=0.5 0.0 … 1.0 - Softness of the face region edge (relative to face size)
+  detection_confidence number default=0.6 0.3 … 0.95 - Face detector threshold
+
+## face_tone_correction - Face & Skin Tone Correction: Detects and tracks faces (YuNet), balances face exposure automatically and adjusts skin colour only on the person's own skin tone.
+  strength [anim] number default=1.0 0.0 … 1.0 - Overall amount of the correction
+  auto_exposure boolean default=true true / false - Bring the face toward target_brightness, smoothly over time
+  target_brightness [anim] number default=0.55 0.3 … 0.8 - Desired median skin brightness (0..1) for auto exposure
+  auto_strength [anim] number default=0.7 0.0 … 1.0 - How far auto exposure moves toward the target
+  max_auto_ev [anim] number default=1.0 0.0 … 2.0 EV - Largest automatic exposure change
+  exposure [anim] number default=0.0 -2.0 … 2.0 EV - Manual face exposure (added to the automatic one)
+  warmth [anim] number default=0.0 -100.0 … 100.0 - Skin warmth: + warmer, - cooler
+  tint [anim] number default=0.0 -100.0 … 100.0 - Skin tint: + magenta, - green
+  saturation [anim] number default=1.0 0.0 … 2.0 - Skin saturation (1 = unchanged)
+  skin_only boolean default=true true / false - Colour changes only on skin (not beard, eyes, hair)
+  feather number default=0.5 0.0 … 1.0 - Softness of the face region edge (relative to face size)
+  detection_confidence number default=0.6 0.3 … 0.95 - Face detector threshold
+
+## face_relighting - Face Relighting: 2D virtual lighting on tracked faces: key light from a chosen side, fill that lifts shadows, optional shadow deepening.
+  key_angle [anim] number default=-45.0 -90.0 … 90.0 deg - Key light side: -90 frame-left, 0 front, +90 frame-right
+  key_elevation [anim] number default=20.0 0.0 … 60.0 deg - Key light height (raises the bright side toward the forehead)
+  light_master number default=1.0 0.0 … 1.5 x - MASTER LIGHT: scales the key light, the fill and the shadow depth together
+  key_intensity [anim] number default=0.5 0.0 … 1.0 - Key light strength (up to +1.5 EV on the lit side)
+  fill [anim] number default=0.3 0.0 … 1.0 - Lifts dark areas of the face (up to +1 EV)
+  shadow_depth [anim] number default=0.0 0.0 … 1.0 - Darkens the side away from the key for more contrast
+  feather number default=0.5 0.0 … 1.0 - Softness of the face region edge (relative to face size)
+  detection_confidence number default=0.6 0.3 … 0.95 - Face detector threshold
+
+## ai_upscale - AI Resolution Enhancement: Real-ESRGAN super-resolution (x4 network, BSD-3) used instead of the normal scaler when the output is larger than the source.
+  model enum default=general general, quality, quality_x2, anime - general: fast real-world model (CPU friendly)
+  grain [anim] number default=0.0 0.0 … 1.0 - Re-add the source's own fine grain/noise so the result looks camera-made rather than painted
+  quality enum default=fast fast, best - fast: when the output is at most 2x the source, the network runs on a half-size frame (about 4x faster)
+  denoise number default=0.5 0.0 … 1.0 - [general model] 0 keeps all texture (and noise); 1 removes noise strongly (smoother)
+  strength [anim] number default=1.0 0.0 … 1.0 - Blend with a classical Lanczos upscale; lower looks more natural
+  temporal_stability [anim] number default=0.6 0.0 … 1.0 - Motion-compensated smoothing of the AI detail between frames (removes shimmer)
+  color_fidelity boolean default=true true / false - Keep the original's colour/exposure/contrast exactly; the AI only adds fine detail
+  face_detail [anim] number default=0.8 0.0 … 1.0 - Amount of AI detail on faces (1 = same as elsewhere)
+
+EXAMPLE (green screen -> studio):
+{
+ "blueprint_version": "1.0",
+ "project": {
+  "name": "Green screen to studio"
+ },
+ "output": {
+  "resolution": "source",
+  "fps": "source",
+  "format": "mp4",
+  "codec": "h264",
+  "crf": 18
+ },
+ "assets": [
+  {
+   "id": "studio_bg",
+   "type": "image",
+   "path": "assets/studio_bg.png"
+  }
+ ],
+ "operations": [
+  {
+   "id": "key",
+   "type": "background_removal",
+   "start": 0,
+   "parameters": {
+    "mode": "screen",
+    "temporal_smooth": 0.5
+   }
+  },
+  {
+   "id": "bg",
+   "type": "background_replacement",
+   "start": 0,
+   "parameters": {
+    "asset_id": "studio_bg",
+    "fit": "cover"
+   },
+   "depends_on": [
+    "key"
+   ]
+  },
+  {
+   "id": "look",
+   "type": "studio_look",
+   "start": 0,
+   "parameters": {
+    "preset": "clean_bright",
+    "auto_match": 1.0
+   },
+   "depends_on": [
+    "bg"
+   ]
+  }
+ ]
+}

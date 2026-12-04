@@ -316,3 +316,41 @@ if __name__ == "__main__":
     SimpleDocTemplate(str(OUT), pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=16 * mm,
                       title="EVP Editor - Blueprint Guide for AI models").build(story(), onFirstPage=footer, onLaterPages=footer)
     print("wrote", OUT)
+
+
+# ------------------------------------------------------------------ compact text version (to paste into any chat)
+def compact_text() -> str:
+    L = ["EVP EDITOR - BLUEPRINT CHEAT SHEET FOR AI MODELS (plain text, complete, generated from the program's own registry)",
+         "",
+         "YOU write ONE JSON object (a 'blueprint'); the program validates it strictly and runs it. Use ONLY the operation types and parameter names below.",
+         "Never invent names, never nest objects inside parameters, stay inside the ranges. Output only the JSON (no comments), then list any wish you could not map.",
+         "",
+         "TOP LEVEL: {\"blueprint_version\":\"1.0\" (required), \"project\":{\"name\":..}, \"output\":{..}, \"assets\":[..], \"clips\":[..], \"crop\":{..}, \"operations\":[..]}",
+         "output: resolution \"source\"|\"WxH\" (even, 64..7680x4320); fps \"source\"|1..120; format mp4|mov|webm; codec h264|h265|prores|prores4444|vp9_alpha (prores* need mov; vp9_alpha needs webm); crf 0..51 (17-20 high quality); preset ultrafast|veryfast|fast|medium|slow",
+         "assets: [{\"id\":\"bg\",\"type\":\"image|video|lut\",\"path\":\"assets/file.png\"}] relative paths only; operations refer to assets by id.",
+         "clips: [{\"id\":\"a\",\"start\":0,\"end\":12.5},{\"id\":\"b\",\"source\":\"<video asset id>\",\"start\":0,\"end\":5}] (cuts / joined videos). Operation times are then on the cut timeline.",
+         "crop (top-level, NOT an operation): {\"top\":0..0.45,\"bottom\":..,\"left\":..,\"right\":..,\"extend\":true|false,\"fill\":\"auto\"|\"#rrggbb\"}",
+         "operation: {\"id\":unique [A-Za-z0-9_.-], \"type\":..., \"start\":seconds (0 = from the beginning), \"end\":seconds (omit = to the end), \"parameters\":{flat}, \"depends_on\":[ids], \"keyframes\":{param:[{\"time\":s,\"value\":n,\"easing\":\"linear|hold|ease_in|ease_out|ease_in_out\"}]} (only params marked [anim]), \"enabled\":true}",
+         "RULES: background_replacement depends_on its key (background_removal/chroma_key). studio_look depends_on the background_replacement it finishes. Chain order: key -> background -> AI detail -> hair/face tools -> studio_look last.",
+         "Plain grade with no new background: use color_grading, not studio_look. Green screen: background_removal mode 'screen' (edge_shrink 0, hair_detail 0.6-1 for hair). No screen: mode 'ai'.",
+         "hair_colour: strength 0.3 = 30%; two colours = two steps; max_faces 1 if another person is in the shot; thin_strands 0.6-0.9 for thin curls.",
+         "Colour values are '#rrggbb'. [anim] = animatable. Defaults are used for omitted parameters. 'None' default = automatic / unset.",
+         "", "OPERATIONS (name type default range/values  - meaning):", ""]
+    for t, sp in OPERATIONS.items():
+        if not sp.supported: continue
+        L.append(f"## {t} - {sp.title}: {sp.description.split('. ')[0].strip().rstrip('.')}.")
+        if sp.provides_alpha: L.append("   (provides a transparent layer for background_replacement)")
+        for k, p in sp.params.items():
+            d = "" if p.default is None else (json.dumps(p.default) if not isinstance(p.default, str) else p.default)
+            r = rng(p)
+            first = (p.desc or "").split(". ")[0].strip().rstrip(".")
+            L.append(f"  {k}{' [anim]' if p.animatable else ''} {p.type} default={d or 'none'} {r}{' REQUIRED' if p.required else ''} - {first[:110]}")
+        L.append("")
+    L += ["EXAMPLE (green screen -> studio):", json.dumps(EX["Green screen -> new studio background, matched colour"][1], indent=1)]
+    return "\n".join(L)
+
+
+if __name__ == "__main__":
+    t = compact_text()
+    out = OUT.with_name("EVP-Blueprint-Cheatsheet-for-AI.txt"); out.write_text(t, encoding="utf-8")
+    print("wrote", out, len(t), "chars")
