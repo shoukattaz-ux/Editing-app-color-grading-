@@ -10,7 +10,7 @@ clips: [{"id":"a","start":0,"end":12.5},{"id":"b","source":"<video asset id>","s
 crop (top-level, NOT an operation): {"top":0..0.45,"bottom":..,"left":..,"right":..,"extend":true|false,"fill":"auto"|"#rrggbb"}
 operation: {"id":unique [A-Za-z0-9_.-], "type":..., "start":seconds (0 = from the beginning), "end":seconds (omit = to the end), "parameters":{flat}, "depends_on":[ids], "keyframes":{param:[{"time":s,"value":n,"easing":"linear|hold|ease_in|ease_out|ease_in_out"}]} (only params marked [anim]), "enabled":true}
 RULES: background_replacement depends_on its key (background_removal/chroma_key). studio_look depends_on the background_replacement it finishes. Chain order: key -> background -> AI detail -> hair/face tools -> studio_look last.
-Plain grade with no new background: use color_grading, not studio_look. Green screen: background_removal mode 'screen' (edge_shrink 0, hair_detail 0.6-1 for hair). No screen: mode 'ai'.
+Plain footage with no new background: use color_grading for the look (cinematic, presets, tone). studio_look also works there but only its global controls run (vignette, grain, glow, contrast, clarity, saturation; it warns STUDIO_NO_BACKGROUND, which is fine): add it after color_grading for vignette/grain, e.g. {"type":"studio_look","parameters":{"preset":"none","vignette":0.3,"grain":0.15}}. Green screen: background_removal mode 'screen' (edge_shrink 0, hair_detail 0.6-1 for hair). No screen: mode 'ai'.
 hair_colour: strength 0.3 = 30%; two colours = two steps; max_faces 1 if another person is in the shot; thin_strands 0.6-0.9 for thin curls.
 Colour values are '#rrggbb'. [anim] = animatable. Defaults are used for omitted parameters. 'None' default = automatic / unset.
 

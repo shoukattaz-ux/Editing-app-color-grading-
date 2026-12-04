@@ -92,6 +92,17 @@ EX["Several videos joined as clips"] = ("A clip may name another video of the pr
     "clips": [{"id": "a", "start": 0, "end": 1.5}, {"id": "b", "source": "take2", "start": 0, "end": 1.5}],
     "operations": [{"id": "grade", "type": "color_grading", "start": 0, "parameters": {"contrast": 1.08}}]})
 
+EX["Plain footage: cinematic grade + film grain and vignette"] = ("No new background. color_grading gives the look (cinematic 0..1.5, cinematic_style teal_orange|moody|golden|bleach, letterbox none|2.39|2.0|1.85, tone and colour controls). "
+    "studio_look with preset 'none' then adds only vignette and grain; without a background_replacement only its global controls run, and the program warns STUDIO_NO_BACKGROUND (expected, not an error).", {
+    "blueprint_version": "1.0",
+    "project": {"name": "Cinematic grade"},
+    "output": {"resolution": "source", "fps": "source", "format": "mp4", "codec": "h264", "crf": 18},
+    "assets": [],
+    "operations": [
+        {"id": "grade", "type": "color_grading", "start": 0,
+         "parameters": {"cinematic": 1.0, "cinematic_style": "teal_orange", "contrast": 1.12, "highlights": -0.15, "shadows": 0.08, "saturation": 1.05, "vibrance": 0.15}},
+        {"id": "finish", "type": "studio_look", "start": 0, "parameters": {"preset": "none", "vignette": 0.3, "grain": 0.15}}]})
+
 WRONG = {"blueprint_version": "1.0", "operations": [{"id": "g", "type": "studio_look", "start": 0, "parameters": {
     "white_balance": {"temperature": 4}, "tone": {"contrast": 18}, "look_name": "cinematic"}}]}
 
@@ -202,7 +213,7 @@ def story():
         "Enum values must be spelled exactly as listed.",
         "Every operation needs a unique id. Reference assets by id.",
         "<font face='Courier'>background_replacement</font> must be connected to a key that covers its whole time range (<font face='Courier'>depends_on</font>).",
-        "<font face='Courier'>studio_look</font> is a one-step 'real studio' finish for a composite. For a plain natural grade without a new background use <font face='Courier'>color_grading</font> instead.",
+        "<font face='Courier'>studio_look</font> is a one-step 'real studio' finish. With a <font face='Courier'>background_replacement</font> it also blends the subject into the new scene. On plain footage (no new background) it still works, but ONLY its global controls run (contrast, tint, glow, vignette, clarity, grain, saturation); the program adds the warning STUDIO_NO_BACKGROUND, which is expected. For colour, tone and looks on plain footage use <font face='Courier'>color_grading</font> (it has <font face='Courier'>cinematic</font> and presets); add <font face='Courier'>studio_look</font> after it only when you want vignette, grain or glow.",
         "Two overlapping <font face='Courier'>background_replacement</font>s are an error. Overlapping grades simply stack.",
         "Face tools (face_tone_correction, face_relighting) and AI tools need the person's face / models; the app reports a warning if something is missing.",
         "Even though the app repairs mistakes, each repair means part of the request was NOT applied. Aim for zero repairs.",
@@ -282,14 +293,14 @@ def story():
     rules_block("7.4 Background, shadow, reflection and the studio finish", [
         "<font face='Courier'>fit: cover</font> fills the frame with the background picture. A portrait output (<font face='Courier'>output.resolution</font> '1080x1920') needs a portrait or tall-enough picture, or the background is cropped heavily.",
         "<font face='Courier'>shadow</font> 0.2-0.4, <font face='Courier'>shadow_blur</font> 25-40 gives a natural cast shadow on the wall. For a floor: set <font face='Courier'>floor_y</font> (where the floor line is, as a fraction of the frame height, 0.75-0.85 for a table top / floor), then <font face='Courier'>reflection</font> 0.15-0.3 and optionally <font face='Courier'>contact_shadow</font>. Reflection and contact shadow do nothing without floor_y.",
-        "<font face='Courier'>studio_look</font>: use <font face='Courier'>auto_match: 1.0</font> so the program measures the background and sets light, shadow colour and contrast itself; then lower <font face='Courier'>amount</font> (0.5-0.7) for a subtler finish. <font face='Courier'>depth</font> 0.1-0.25 softens the background a little. Do not put studio_look on footage with no new background: use <font face='Courier'>color_grading</font>.",
+        "<font face='Courier'>studio_look</font>: use <font face='Courier'>auto_match: 1.0</font> so the program measures the background and sets light, shadow colour and contrast itself; then lower <font face='Courier'>amount</font> (0.5-0.7) for a subtler finish. <font face='Courier'>depth</font> 0.1-0.25 softens the background a little. On plain footage (no new background) only the global controls run: use <font face='Courier'>color_grading</font> for the grade and add <font face='Courier'>studio_look</font> with <font face='Courier'>preset: \"none\"</font> and just vignette / grain / glow if wanted. The ambient, light-wrap, depth and subject controls need a background_replacement.",
         "To make the whole scene dimmer or lighter, change <font face='Courier'>light_master</font> or the background's <font face='Courier'>brightness</font>; do not stack several grades for the same thing."])
     rules_block("7.5 AI detail steps and time", [
         "<font face='Courier'>ai_upscale</font>: pick <font face='Courier'>model: \"general\"</font> on a PC without a strong GPU (roughly 0.5-3 s per frame on CPU). The 'quality' models can take 15 s or more per frame on CPU: only choose them if the user accepts a very long render. It only reconstructs plausible detail.",
         "<font face='Courier'>face_restoration</font>: strength 0.4-0.6 and <font face='Courier'>identity</font> 0.5+ keep the person recognisable. It re-draws detail: never promise it recovers a real face. Set max_faces to the number of people that matter.",
         "AI steps are computed once and cached (previews use a cheaper draft). A full-video render of several AI steps is a long job: tell the user, and split a long video if needed."])
     rules_block("7.6 Crop, clips and project files", [
-        "Cutting the picture: the top-level <font face='Courier'>\"crop\"</font> object (section 5.5), not an operation. Cutting time: <font face='Courier'>clips</font> (section 2.3). Joining other videos: a clip with <font face='Courier'>\"source\": \"<video asset id>\"</font> (section 5.6).",
+        "Cutting the picture: the top-level <font face='Courier'>\"crop\"</font> object (section 5.6), not an operation. Cutting time: <font face='Courier'>clips</font> (section 2.3). Joining other videos: a clip with <font face='Courier'>\"source\": \"<video asset id>\"</font> (section 5.7).",
         "The user can save the whole result (video, pictures, every effect) as ONE file (<b>.evpack</b>, 'Project file' button) and open it on another computer to change anything by hand. Your blueprint becomes the editable timeline; nothing is baked, and the original video is never overwritten."])
     rules_block("7.7 Be honest", [
         "Never claim a result the program cannot produce, and never invent an operation, parameter or value to cover a wish. List what you left out AFTER the JSON.",
@@ -332,7 +343,7 @@ def compact_text() -> str:
          "crop (top-level, NOT an operation): {\"top\":0..0.45,\"bottom\":..,\"left\":..,\"right\":..,\"extend\":true|false,\"fill\":\"auto\"|\"#rrggbb\"}",
          "operation: {\"id\":unique [A-Za-z0-9_.-], \"type\":..., \"start\":seconds (0 = from the beginning), \"end\":seconds (omit = to the end), \"parameters\":{flat}, \"depends_on\":[ids], \"keyframes\":{param:[{\"time\":s,\"value\":n,\"easing\":\"linear|hold|ease_in|ease_out|ease_in_out\"}]} (only params marked [anim]), \"enabled\":true}",
          "RULES: background_replacement depends_on its key (background_removal/chroma_key). studio_look depends_on the background_replacement it finishes. Chain order: key -> background -> AI detail -> hair/face tools -> studio_look last.",
-         "Plain grade with no new background: use color_grading, not studio_look. Green screen: background_removal mode 'screen' (edge_shrink 0, hair_detail 0.6-1 for hair). No screen: mode 'ai'.",
+         "Plain footage with no new background: use color_grading for the look (cinematic, presets, tone). studio_look also works there but only its global controls run (vignette, grain, glow, contrast, clarity, saturation; it warns STUDIO_NO_BACKGROUND, which is fine): add it after color_grading for vignette/grain, e.g. {\"type\":\"studio_look\",\"parameters\":{\"preset\":\"none\",\"vignette\":0.3,\"grain\":0.15}}. Green screen: background_removal mode 'screen' (edge_shrink 0, hair_detail 0.6-1 for hair). No screen: mode 'ai'.",
          "hair_colour: strength 0.3 = 30%; two colours = two steps; max_faces 1 if another person is in the shot; thin_strands 0.6-0.9 for thin curls.",
          "Colour values are '#rrggbb'. [anim] = animatable. Defaults are used for omitted parameters. 'None' default = automatic / unset.",
          "", "OPERATIONS (name type default range/values  - meaning):", ""]
