@@ -17,6 +17,8 @@ _KEY = _op("key", "background_removal", mode="screen", hair_detail=0.7, edge_sof
 _BG = _op("bg", "background_replacement", color="#0b0b2e", fit="cover", subject_anchor="bottom", contact_shadow=0.3, reflection=0.15)
 _FACE = [_op("fr", "face_restoration", strength=0.5), _op("skin", "skin_retouch", amount=0.4), _op("tone", "face_tone_correction"),
          _op("light", "face_relighting", key_intensity=0.4)]
+_KEY_SALON = _op("key", "background_removal", mode="screen", edge_shrink=0.0, hair_detail=1.0, similarity=0.08, edge_color_fix=True)       # keeps thin curls and loose strands: no edge shrink
+_BG_SALON = _op("bg", "background_replacement", color="#2a2036", fit="cover", shadow=0.3, shadow_blur=30, floor_y=0.79, reflection=0.2)  # a soft wall shadow + a faint floor reflection (floor line at 79% of the height)
 _CINE = _op("grade", "color_grading", cinematic=0.6, cinematic_style="teal_orange", saturation=1.1, contrast=1.05)
 _STUDIO = _op("look", "studio_look")
 
@@ -61,11 +63,20 @@ TEMPLATES: list[dict] = [
        "The complete look: removes the green (fine hair strands included), puts the person in a club scene, restores and retouches the face, "
        "adds a cinematic grade and a finishing look. Then pick your own club picture or video in Backgrounds.",
        [_KEY, _BG, _op("clean", "video_enhancement", denoise=0.3, sharpen=0.2), *_FACE, _CINE, _STUDIO], "A green-screen video"),
+    _t("salon_full", "Start to finish", "Salon video: green screen to a finished salon look",
+       "The fine-hair key, a background with shadow and floor reflection, AI face restoration (only the biggest face, so a second person is left alone) and a gentle studio finish that blends the person into the salon's light. "
+       "Pick your salon picture in Backgrounds. Add a hair colour from the Hair section if you want one (set it to colour only the biggest head). Add '2x AI upscale' from Quality for more size: slow without a strong graphics card.",
+       [_KEY_SALON, _BG_SALON, _op("fr", "face_restoration", strength=0.5, max_faces=1), _dep(_op("look", "studio_look", amount=0.55, depth=0.2), "bg")], "A green-screen video"),
     _t("club_night_hd", "Start to finish", "Club night + 2x AI upscale (best quality, slow)",
        "The complete club look and the picture is also rebuilt at twice the size (for example 720p becomes 1440p). "
        "Slow on a computer without a strong graphics card.",
        [_KEY, _BG, _op("clean", "video_enhancement", denoise=0.3, sharpen=0.2), *_FACE, _CINE, _STUDIO,
         _op("up", "ai_upscale", model="general", quality="fast")], "A green-screen video", 2),
+    _t("salon_green_screen", "Green screen", "Salon: fine-hair key, shadow and floor reflection",
+       "The green-screen cut-out tuned for curly and loose hair (nothing is shrunk, Hair detail 100% lifts thin faint strands and curl ends), on a background with a soft cast shadow on the wall "
+       "and a faint reflection on the floor (the floor line is at 79% of the picture height: move it in the background's settings for another picture). Pick your own salon picture in Backgrounds. "
+       "Very blurry strand tips stay faint: the footage itself has little there.",
+       [_KEY_SALON, _BG_SALON], "A green-screen video or photo"),
     _t("clean_green_cutout", "Green screen", "Remove green screen (keeps fine hair)",
        "The professional green or blue screen key: finds the screen colour by itself, copes with uneven lighting, and the AI brings back fine hair strands at the edge (Hair detail 70%). "
        "Add any background afterwards. Raise or lower Hair detail in Properties: more catches finer strands, less trusts the key alone.", [_KEY], "A green-screen video or photo"),
