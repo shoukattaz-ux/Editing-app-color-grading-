@@ -34,3 +34,12 @@ def test_looks_that_need_the_photo_say_so_and_name_their_strength_ops():
     ids = {o["id"] for o in t["blueprint"]["operations"]}
     assert set(t["strength_ops"]) <= ids
     assert all(not x["uses_source"] for x in TEMPLATES if x["id"] != "fix_overexposed" and not x["blueprint"]["assets"])
+
+
+def test_transparent_looks_set_a_transparent_export_and_have_no_background():
+    t = {x["id"]: x for x in TEMPLATES}
+    for i, codec in (("transparent_prores", "prores4444"), ("transparent_webm", "vp9_alpha"), ("transparent_ai", "prores4444")):
+        b = t[i]["blueprint"]
+        assert b["output"]["codec"] == codec
+        assert not [o for o in b["operations"] if o["type"] == "background_replacement"]
+        assert len([o for o in b["operations"] if o["type"] == "background_removal"]) == 1

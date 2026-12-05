@@ -139,7 +139,7 @@ export function ReadyMade({ ctx, sections, title }: { ctx: Ctx; sections?: strin
       const s = (strength[t.id] ?? 100) / 100;
       nb.operations.forEach((o: any) => { if (t.strength_ops!.includes(o.id)) o.parameters = { ...(o.parameters ?? {}), amount: s }; });
     }
-    await ctx.executeBlueprint(nb, { how: "add", applyOutput: t.scale > 1 && !!v, clip: null });
+    await ctx.executeBlueprint(nb, { how: "add", applyOutput: (t.scale > 1 || !!t.blueprint?.output) && !!v, clip: null });
   };
   const list = (data?.templates ?? []).filter(t => !sections || sections.includes(t.section));
   return (<div className="readymade">

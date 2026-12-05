@@ -24,11 +24,13 @@ _STUDIO = _op("look", "studio_look")
 
 
 def _t(id: str, section: str, title: str, text: str, ops: list[dict], needs: str = "", scale: int = 1, **extra: Any) -> dict:
-    """extra: uses_source = the look needs the photo itself as an asset (the editor imports it); strength_ops = the ops whose Amount the card's Strength slider sets"""
+    """extra: output = export settings the look sets too (e.g. a transparent codec); uses_source = the look needs the photo itself as an asset (the editor imports it); strength_ops = the ops whose Amount the card's Strength slider sets"""
     assets = [{"id": "orig", "type": "image", "path": "@photo"}] if extra.get("uses_source") else []
+    bpd = {"blueprint_version": "1.0", "project": {"name": title}, "assets": assets, "operations": ops}
+    if extra.get("output"): bpd["output"] = dict(extra["output"])           # a look that also sets how the video is exported (the editor applies it with the look)
     return {"id": id, "section": section, "title": title, "description": text, "needs": needs, "scale": scale,
             "uses_source": bool(extra.get("uses_source")), "strength_ops": list(extra.get("strength_ops", [])),
-            "blueprint": {"blueprint_version": "1.0", "project": {"name": title}, "assets": assets, "operations": ops}}
+            "blueprint": bpd}
 
 
 def _dep(o: dict, *ids: str) -> dict:
@@ -77,6 +79,18 @@ TEMPLATES: list[dict] = [
        "and a faint reflection on the floor (the floor line is at 79% of the picture height: move it in the background's settings for another picture). Pick your own salon picture in Backgrounds. "
        "Very blurry strand tips stay faint: the footage itself has little there.",
        [_KEY_SALON, _BG_SALON], "A green-screen video or photo"),
+    _t("transparent_prores", "Green screen", "Transparent cut-out: ProRes 4444 (for Premiere, Resolve, Final Cut, After Effects)",
+       "Removes the green screen (fine hair kept) and puts NOTHING behind the person. It also sets the export to ProRes 4444 in a .mov file, which keeps real transparency: put the clip above a new background in your other video editor. "
+       "Big files. Do not add a background here: a background and transparency cannot be exported together (the app tells you). Shadows, reflections and the studio light blend need a background, so add those in the other editor.",
+       [_KEY_SALON], "A green-screen video or photo", output={"format": "mov", "codec": "prores4444"}),
+    _t("transparent_webm", "Green screen", "Transparent cut-out: WebM (small file, for CapCut, OBS, Resolve, browsers)",
+       "The same transparent cut-out as a small WebM (VP9 with alpha) file: plays with transparency in Chrome, Edge and Firefox and imports into OBS, CapCut and Resolve. Check the edges of thin hair in your editor. "
+       "No background is added: a background and transparency cannot be exported together.",
+       [_KEY_SALON], "A green-screen video or photo", output={"format": "webm", "codec": "vp9_alpha", "crf": 20}),
+    _t("transparent_ai", "Green screen", "Transparent cut-out of a person without a green screen (ProRes 4444)",
+       "For a person filmed in front of an ordinary background: the AI finds the person and removes everything else; the export is set to ProRes 4444 (.mov) so the area stays transparent. "
+       "Needs the AI person model (15 MB, downloaded once). Less exact than a green screen on fast movement and fine hair.",
+       [_op("key", "background_removal", mode="ai")], "A video or photo of a person", output={"format": "mov", "codec": "prores4444"}),
     _t("clean_green_cutout", "Green screen", "Remove green screen (keeps fine hair)",
        "The professional green or blue screen key: finds the screen colour by itself, copes with uneven lighting, and the AI brings back fine hair strands at the edge (Hair detail 70%). "
        "Add any background afterwards. Raise or lower Hair detail in Properties: more catches finer strands, less trusts the key alone.", [_KEY], "A green-screen video or photo"),
