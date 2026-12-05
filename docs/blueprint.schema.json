@@ -196,6 +196,63 @@
         }
       }
     },
+    "split": {
+      "type": "object",
+      "required": [
+        "asset_id"
+      ],
+      "additionalProperties": false,
+      "description": "Optional split screen: the image/video asset 'asset_id' fills the top (or bottom) part of the picture (cut to fit, never stretched) and the edited video, with every effect, fills the other part (it is edited at the size of its own part and the two are stacked at the end). output.resolution is the size of the WHOLE picture. The sound is the edited video's. Not allowed with a transparent export.",
+      "properties": {
+        "asset_id": {
+          "type": "string"
+        },
+        "top": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 0.8,
+          "default": 0.5,
+          "description": "Share of the height taken by the extra clip."
+        },
+        "clip_at": {
+          "enum": [
+            "top",
+            "bottom"
+          ],
+          "default": "top"
+        },
+        "zoom": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 4,
+          "default": 1
+        },
+        "offset_x": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1,
+          "default": 0,
+          "description": "Which part of the clip stays when it is cut to fit (0 = the middle)."
+        },
+        "offset_y": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1,
+          "default": 0
+        },
+        "line_color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "line_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 40,
+          "default": 0,
+          "description": "Divider line in px at the full width (needs line_color)."
+        }
+      }
+    },
     "operations": {
       "type": "array",
       "maxItems": 2000,
@@ -544,6 +601,13 @@
                       "minimum": 2.0,
                       "maximum": 60.0,
                       "default": 16.0
+                    },
+                    "strand_boost": {
+                      "description": "[screen] Lifts only THIN faint structures (fine curls, loose strands, curl ends that are blurred or half hidden in the screen) so they stay visible instead of fading in and out; the solid body is unchanged. Works without any AI model. Use 0.6-1 for curly or thin hair. 0 = off.",
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0,
+                      "default": 0.0
                     },
                     "clean_plate_asset_id": {
                       "description": "[screen] CLEAN PLATE: a recording (or picture) of the EMPTY screen with the same camera, framing and lighting. The keyer then knows the screen pixel by pixel (wrinkles, folds, hot spots, shadow bands) instead of guessing, which gives much cleaner edges. Only the slow brightness drift is corrected; if it does not fit a frame (camera moved) that frame uses the normal estimate.",

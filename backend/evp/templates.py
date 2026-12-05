@@ -17,19 +17,19 @@ _KEY = _op("key", "background_removal", mode="screen", hair_detail=0.7, edge_sof
 _BG = _op("bg", "background_replacement", color="#0b0b2e", fit="cover", subject_anchor="bottom", contact_shadow=0.3, reflection=0.15)
 _FACE = [_op("fr", "face_restoration", strength=0.5), _op("skin", "skin_retouch", amount=0.4), _op("tone", "face_tone_correction"),
          _op("light", "face_relighting", key_intensity=0.4)]
-_KEY_SALON = _op("key", "background_removal", mode="screen", edge_shrink=0.0, hair_detail=1.0, similarity=0.08, edge_color_fix=True)       # keeps thin curls and loose strands: no edge shrink
+_KEY_SALON = _op("key", "background_removal", mode="screen", edge_shrink=0.0, hair_detail=1.0, strand_boost=1.0, similarity=0.08, edge_color_fix=True)       # keeps thin curls and loose strands: no edge shrink
 _BG_SALON = _op("bg", "background_replacement", color="#2a2036", fit="cover", shadow=0.3, shadow_blur=30, floor_y=0.79, reflection=0.2)  # a soft wall shadow + a faint floor reflection (floor line at 79% of the height)
 _CINE = _op("grade", "color_grading", cinematic=0.6, cinematic_style="teal_orange", saturation=1.1, contrast=1.05)
 _STUDIO = _op("look", "studio_look")
 
 
 def _t(id: str, section: str, title: str, text: str, ops: list[dict], needs: str = "", scale: int = 1, **extra: Any) -> dict:
-    """extra: output = export settings the look sets too (e.g. a transparent codec); uses_source = the look needs the photo itself as an asset (the editor imports it); strength_ops = the ops whose Amount the card's Strength slider sets"""
+    """extra: split = the look is a split screen: the editor asks for the extra clip and sets this split (top share, divider) with it; output = export settings the look sets too (e.g. a transparent codec); uses_source = the look needs the photo itself as an asset (the editor imports it); strength_ops = the ops whose Amount the card's Strength slider sets"""
     assets = [{"id": "orig", "type": "image", "path": "@photo"}] if extra.get("uses_source") else []
     bpd = {"blueprint_version": "1.0", "project": {"name": title}, "assets": assets, "operations": ops}
     if extra.get("output"): bpd["output"] = dict(extra["output"])           # a look that also sets how the video is exported (the editor applies it with the look)
     return {"id": id, "section": section, "title": title, "description": text, "needs": needs, "scale": scale,
-            "uses_source": bool(extra.get("uses_source")), "strength_ops": list(extra.get("strength_ops", [])),
+            "split": extra.get("split"), "uses_source": bool(extra.get("uses_source")), "strength_ops": list(extra.get("strength_ops", [])),
             "blueprint": bpd}
 
 
@@ -65,6 +65,14 @@ TEMPLATES: list[dict] = [
        "The complete look: removes the green (fine hair strands included), puts the person in a club scene, restores and retouches the face, "
        "adds a cinematic grade and a finishing look. Then pick your own club picture or video in Backgrounds.",
        [_KEY, _BG, _op("clean", "video_enhancement", denoise=0.3, sharpen=0.2), *_FACE, _CINE, _STUDIO], "A green-screen video"),
+    _t("split_screen_top_clip", "Start to finish", "Split screen: a clip on top, you below (green screen)",
+       "The look of a vertical Short: another clip or picture (for example a space or news video) fills the TOP half and you, with the green screen removed (fine hair kept), your own background, a soft shadow, "
+       "face restoration and a studio finish, fill the bottom half, with a thin blue divider line. Click Add to project, then choose the top clip. Set 1080x1920 as the output (done for you). "
+       "Pick your background in Backgrounds. If you stand small in the bottom part, cut your video to the shape of that part with Crop (Output panel). The sound is yours. "
+       "Change the split (size of the parts, which part of the clip shows, divider, clip at the bottom) in the Output panel > Split screen.",
+       [_KEY_SALON, _op("bg", "background_replacement", color="#2a2036", fit="cover", shadow=0.25, shadow_blur=30, contact_shadow=0.3, subject_anchor="bottom"),
+        _op("fr", "face_restoration", strength=0.5, max_faces=1), _dep(_op("look", "studio_look", amount=0.55, depth=0.2), "bg")],
+       "A green-screen video", output={"resolution": "1080x1920"}, split={"top": 0.5, "line_color": "#1e90ff", "line_width": 6}),
     _t("salon_full", "Start to finish", "Salon video: green screen to a finished salon look",
        "The fine-hair key, a background with shadow and floor reflection, AI face restoration (only the biggest face, so a second person is left alone) and a gentle studio finish that blends the person into the salon's light. "
        "Pick your salon picture in Backgrounds. Add a hair colour from the Hair section if you want one (set it to colour only the biggest head). Add '2x AI upscale' from Quality for more size: slow without a strong graphics card.",
@@ -75,7 +83,7 @@ TEMPLATES: list[dict] = [
        [_KEY, _BG, _op("clean", "video_enhancement", denoise=0.3, sharpen=0.2), *_FACE, _CINE, _STUDIO,
         _op("up", "ai_upscale", model="general", quality="fast")], "A green-screen video", 2),
     _t("salon_green_screen", "Green screen", "Salon: fine-hair key, shadow and floor reflection",
-       "The green-screen cut-out tuned for curly and loose hair (nothing is shrunk, Hair detail 100% lifts thin faint strands and curl ends), on a background with a soft cast shadow on the wall "
+       "The green-screen cut-out tuned for curly and loose hair (nothing is shrunk, Hair detail 100% restores strands at the edge and Strand boost 100% keeps thin faint strands and curl ends visible), on a background with a soft cast shadow on the wall "
        "and a faint reflection on the floor (the floor line is at 79% of the picture height: move it in the background's settings for another picture). Pick your own salon picture in Backgrounds. "
        "Very blurry strand tips stay faint: the footage itself has little there.",
        [_KEY_SALON, _BG_SALON], "A green-screen video or photo"),

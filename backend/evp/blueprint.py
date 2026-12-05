@@ -98,6 +98,24 @@ class OutputSettings:
 
 
 @dataclass
+class SplitSpec:
+    """split screen: another clip / picture fills one part of the picture, the edited video fills the rest. The edit (every effect) is made at the size of its own part
+    (`output.width` x `output.height` of the plan are that part's size), and the two are stacked at the very end."""
+    asset_id: str
+    top: float                 # share of the full height taken by the extra clip
+    full_w: int
+    full_h: int
+    top_h: int                 # height of the extra clip's part (even)
+    main_h: int                # height of the edited video's part (even): full_h = top_h + main_h
+    clip_at: str = "top"       # where the extra clip is: "top" | "bottom"
+    zoom: float = 1.0          # 1 = the clip just fills its part, more = closer
+    offset_x: float = -0.0     # -1..1: which part of the clip stays when it is cut to fit (0 = the middle)
+    offset_y: float = 0.0
+    line_color: str | None = None
+    line_width: int = 0        # px at the full width; 0 = no divider
+
+
+@dataclass
 class Blueprint:
     version: str
     name: str
@@ -107,6 +125,7 @@ class Blueprint:
     operations: list[Operation]
     clips: list[Clip] = field(default_factory=list)     # empty = the whole source, uncut
     timeline_duration: float | None = None              # seconds; operations are timed against this
+    split: "SplitSpec | None" = None
 
 
 @dataclass
@@ -318,7 +337,7 @@ def parse_blueprint(text_or_obj: Any, video: VideoInfo | None, policy: PathPolic
     ver = data.get("blueprint_version")
     if ver not in SUPPORTED_VERSIONS:
         rep.err("UNSUPPORTED_VERSION", f"blueprint_version {ver!r} not supported (supported: {', '.join(SUPPORTED_VERSIONS)})"); return rep
-    known = {"blueprint_version", "project", "output", "assets", "operations", "clips", "crop", "$schema", "video", "strict"}
+    known = {"blueprint_version", "project", "output", "assets", "operations", "clips", "crop", "split", "$schema", "video", "strict"}
     for k in data:
         if k not in known: rep.warn("UNKNOWN_FIELD", f"Unknown top-level field '{k}' ignored", path=k)
 
@@ -377,7 +396,7 @@ def parse_blueprint(text_or_obj: Any, video: VideoInfo | None, policy: PathPolic
     if preset not in ("ultrafast", "veryfast", "fast", "medium", "slow"):
         rep.err("INVALID_PARAMETER", "output.preset invalid", path="output.preset"); preset = "medium"
     output = OutputSettings(w or 1920, h or 1080, fps_v, fmt, codec, crf, vb, ab, preset, prores_profile)
-    if vid and w and h and abs(w / h - vid.width / vid.height) > 0.01:
+    if vid and w and h and data.get("split") is None and abs(w / h - vid.width / vid.height) > 0.01:
         rep.warn("ASPECT_CHANGE", f"Output aspect {w}x{h} differs from source {vid.width}x{vid.height}; frames will be letterboxed.")
     if vid and fps_v > vid.fps * 1.01:
         rep.warn("FPS_UPCONVERT", f"Output fps {fps_v:g} exceeds source {vid.fps:g}: frames are duplicated, no real smoothness gained.")
@@ -412,6 +431,18 @@ def parse_blueprint(text_or_obj: Any, video: VideoInfo | None, policy: PathPolic
                 asset.missing = True
                 rep.err("UNSAFE_PATH", f"Asset '{aid}': {e}", path=p)
         assets[aid] = asset
+
+    # ---- split screen (another clip fills one part of the picture; the edit is made at the size of the other part)
+    split: SplitSpec | None = None
+    raw_split = data.get("split")
+    if raw_split is not None:
+        split = _parse_split(raw_split, assets, output, codec, rep)
+        if split is not None:
+            output = OutputSettings(output.width, split.main_h, output.fps, output.format, output.codec, output.crf, output.video_bitrate, output.audio_bitrate,
+                                    output.preset, output.prores_profile)
+            if vid and abs(output.width / output.height - vid.width / vid.height) > 0.01:
+                rep.warn("SPLIT_ASPECT", f"The edited video's part is {output.width}x{output.height} but the video is {vid.width}x{vid.height}: it is fitted inside that part with empty sides "
+                         "(or top and bottom). Use Crop on the frame to cut the video to the shape of its part.", path="split")
 
     # ---- clips (edit decision list on the source video)
     from . import edl as _edl
@@ -622,10 +653,52 @@ def parse_blueprint(text_or_obj: Any, video: VideoInfo | None, policy: PathPolic
         ops.append(Operation(oid, otype, sf / fps_for_grid, ef / fps_for_grid, sf, ef, params, list(deps), en,
                              str(o.get("label", ""))[:120], kfs))
 
-    bp = Blueprint(ver, name, source_video, output, assets, ops, clips, timeline_dur)
+    bp = Blueprint(ver, name, source_video, output, assets, ops, clips, timeline_dur, split)
     _check_graph(bp, rep, set(seen))
     rep.blueprint = bp
     return rep
+
+
+SPLIT_KEYS = {"asset_id", "top", "clip_at", "zoom", "offset_x", "offset_y", "line_color", "line_width"}
+
+
+def _parse_split(raw, assets: dict, output: "OutputSettings", codec: str, rep: "Report") -> "SplitSpec | None":
+    """validate the top-level 'split' object; returns None (and reports errors) if it cannot be used"""
+    if not isinstance(raw, dict):
+        rep.err("INVALID_STRUCTURE", "'split' must be an object", path="split"); return None
+    n0 = len(rep.errors)
+    for k in raw:
+        if k not in SPLIT_KEYS: rep.warn("UNKNOWN_FIELD", f"Unknown field 'split.{k}' ignored", path=f"split.{k}")
+    def num(key, default, lo, hi):
+        v = raw.get(key, default)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+            rep.err("INVALID_PARAMETER", f"split.{key} must be a number from {lo:g} to {hi:g}", path=f"split.{key}"); return default
+        return float(v)
+    aid = raw.get("asset_id")
+    if not isinstance(aid, str) or aid not in assets:
+        rep.err("UNKNOWN_ASSET", f"split.asset_id must be the id of an image or video asset (got {aid!r})", path="split.asset_id")
+    elif assets[aid].type not in ("image", "video"):
+        rep.err("INVALID_PARAMETER", f"split.asset_id '{aid}' must be an image or a video, not {assets[aid].type}", path="split.asset_id")
+    top = num("top", 0.5, 0.2, 0.8)
+    zoom = num("zoom", 1.0, 1.0, 4.0)
+    ox, oy = num("offset_x", 0.0, -1.0, 1.0), num("offset_y", 0.0, -1.0, 1.0)
+    lw = int(num("line_width", 0, 0, 40))
+    lc = raw.get("line_color")
+    if lc is not None and not (isinstance(lc, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", lc)):
+        rep.err("INVALID_PARAMETER", "split.line_color must be like #1e90ff", path="split.line_color"); lc = None
+    at = raw.get("clip_at", "top")
+    if at not in ("top", "bottom"):
+        rep.err("INVALID_PARAMETER", "split.clip_at must be 'top' or 'bottom'", path="split.clip_at"); at = "top"
+    if codec in ("prores4444", "vp9_alpha"):
+        rep.err("SPLIT_WITH_TRANSPARENT", "A split screen fills the whole picture, so it cannot be exported with transparency (codec prores4444 / vp9_alpha)", path="split")
+    if len(rep.errors) > n0: return None
+    fw, fh = output.width, output.height
+    th = max(2, int(round(fh * top / 2)) * 2)
+    th = min(th, fh - 64) if fh > 128 else th
+    mh = fh - th
+    if mh < 64 or th < 64:
+        rep.err("INVALID_PARAMETER", f"The output ({fw}x{fh}) is too small to split into two parts", path="split"); return None
+    return SplitSpec(aid, top, fw, fh, th, mh, at, zoom, ox, oy, lc, lw)
 
 
 def _check_graph(bp: Blueprint, rep: Report, declared_ids: set[str]) -> None:

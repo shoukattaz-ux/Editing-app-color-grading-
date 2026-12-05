@@ -629,21 +629,21 @@ function MasterAmount({ op, spec, edit }: { op: Op; spec: ParamSpec; edit: Edit 
     </section>);
 }
 
-export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, selClip, edit, t, setT, issues, onReapply, onSelect, onSelectClip, onCut, onDeleteClip, importAsset, pickKey, onPickKey, durations, plateNotes, keyDoctor, cameraNotes, hairNotes, floorNotes }: {
+export function Properties({ api, enhanceNotes, bp, schema, video, layout, sel, selClip, edit, t, setT, issues, onReapply, onSelect, onSelectClip, onCut, onDeleteClip, importAsset, importSplitClip, pickKey, onPickKey, durations, plateNotes, keyDoctor, cameraNotes, hairNotes, floorNotes }: {
   floorNotes?: Record<string, { y: number; cut: boolean }>;
   hairNotes?: Record<string, { used: number; skipped: number }>;
   cameraNotes?: Record<string, CameraNote>;
   enhanceNotes?: Record<string, EnhanceNote>;
   api?: Api;
   keyDoctor?: (opId: string) => Promise<any>;
-  importAsset?: () => Promise<string | null>; pickKey?: string | null; onPickKey?: (id: string | null) => void; durations?: m.Durations; plateNotes?: Record<string, { used: number; rejected: number }>;
+  importAsset?: () => Promise<string | null>; importSplitClip?: () => Promise<string | null>; pickKey?: string | null; onPickKey?: (id: string | null) => void; durations?: m.Durations; plateNotes?: Record<string, { used: number; rejected: number }>;
   bp: Blueprint; schema: Schema; video: VideoInfo | null; layout: m.Layout; sel: string | null; selClip: string | null; edit: Edit; t: number; setT: (t: number) => void; issues: Issue[];
   onReapply: () => void; onSelect: (id: string | null) => void; onSelectClip: (id: string | null) => void; onCut: () => void; onDeleteClip: () => void;
 }) {
   const op: Op | undefined = bp.operations.find(o => o.id === sel);
   const fps = layout.fps, dur = layout.duration;
   if (!op && selClip && video) return <ClipPanel bp={bp} video={video} layout={layout} id={selClip} edit={edit} t={t} onCut={onCut} onDeleteClip={onDeleteClip} onSelectClip={onSelectClip} durations={durations} />;
-  if (!op) return <OutputPanel bp={bp} edit={edit} video={video} layout={layout} />;
+  if (!op) return <OutputPanel bp={bp} edit={edit} video={video} layout={layout} importSplitClip={importSplitClip} />;
   const spec: OpSpec | undefined = schema.operations[op.type];
   const mine = issues.filter(i => i.op_id === op.id);
   const end = op.end ?? dur;
@@ -736,7 +736,44 @@ function CropCard({ bp, edit }: { bp: Blueprint; edit: Edit }) {
     </details>);
 }
 
-function OutputPanel({ bp, edit, video, layout }: { bp: Blueprint; edit: Edit; video: VideoInfo | null; layout: m.Layout }) {
+/** split screen: a second clip or picture fills the top (or bottom) part of the picture; the edited video, with all its effects, fills the rest */
+function SplitCard({ bp, edit, importClip }: { bp: Blueprint; edit: Edit; importClip?: () => Promise<string | null> }) {
+  const s = bp.split as m.Split | undefined;
+  const clips = bp.assets.filter(a => a.type === "video" || a.type === "image");
+  const set = (patch: Partial<m.Split>) => edit(b => m.setSplit(b, patch), "split");
+  const pct = (v: number | undefined, d: number) => Math.round((v ?? d) * 100);
+  const pick = async () => { const id = await importClip?.(); if (id) set({ asset_id: id }); };
+  return (
+    <details className="split-card" open={!!s}>
+      <summary><b>Split screen</b>{s ? " · on" : ""}</summary>
+      <p className="muted">Put another clip or picture on the top (or bottom) of the screen and your edited video (green screen removed, your own background, every effect) in the other part. Set the output to a tall size such as 1080x1920.</p>
+      <label className="field"><span className="fl">clip or picture</span>
+        <select value={s?.asset_id ?? ""} onChange={e => e.target.value && set({ asset_id: e.target.value })} aria-label="Split screen clip">
+          <option value="">{clips.length ? "choose…" : "no clips imported yet"}</option>
+          {clips.map(a => <option key={a.id} value={a.id}>{a.id}</option>)}
+        </select></label>
+      <Btn label="Import a clip or picture…" onClick={pick} disabled={!importClip} />
+      {s && <>
+        <label className="field"><span className="fl">the clip takes <em>{pct(s.top, 0.5)}% of the height</em></span>
+          <input type="range" min={20} max={80} value={pct(s.top, 0.5)} aria-label="Share of the height for the clip" onChange={e => set({ top: +e.target.value / 100 })} onDoubleClick={() => set({ top: 0.5 })} /></label>
+        <label className="field"><span className="fl">the clip is at</span>
+          <select value={s.clip_at ?? "top"} onChange={e => set({ clip_at: e.target.value as "top" | "bottom" })}><option value="top">the top</option><option value="bottom">the bottom</option></select></label>
+        <label className="field"><span className="fl">zoom <em>{(s.zoom ?? 1).toFixed(2)}x</em></span>
+          <input type="range" min={100} max={300} value={Math.round((s.zoom ?? 1) * 100)} aria-label="Split screen zoom" onChange={e => set({ zoom: +e.target.value / 100 })} onDoubleClick={() => set({ zoom: 1 })} /></label>
+        <label className="field"><span className="fl">which part stays: sideways <em>{pct(s.offset_x, 0)}</em></span>
+          <input type="range" min={-100} max={100} value={pct(s.offset_x, 0)} aria-label="Split screen sideways" onChange={e => set({ offset_x: +e.target.value / 100 })} onDoubleClick={() => set({ offset_x: 0 })} /></label>
+        <label className="field"><span className="fl">which part stays: up / down <em>{pct(s.offset_y, 0)}</em></span>
+          <input type="range" min={-100} max={100} value={pct(s.offset_y, 0)} aria-label="Split screen up and down" onChange={e => set({ offset_y: +e.target.value / 100 })} onDoubleClick={() => set({ offset_y: 0 })} /></label>
+        <label className="field"><span className="fl">divider line <em>{s.line_width ? `${s.line_width}px` : "none"}</em></span>
+          <div className="slider-row"><input type="range" min={0} max={24} value={s.line_width ?? 0} aria-label="Divider line width" onChange={e => set({ line_width: +e.target.value, line_color: s.line_color ?? "#1e90ff" })} />
+            <input type="color" value={s.line_color ?? "#1e90ff"} onChange={e => set({ line_color: e.target.value })} aria-label="Divider line colour" /></div></label>
+        <p className="muted small">The sound is the edited video's. Cannot be exported with transparency. Use Crop to cut your video to the shape of its part.</p>
+        <Btn label="Remove the split screen" onClick={() => edit(b => m.removeSplit(b), "split")} />
+      </>}
+    </details>);
+}
+
+function OutputPanel({ bp, edit, video, layout, importSplitClip }: { bp: Blueprint; edit: Edit; video: VideoInfo | null; layout: m.Layout; importSplitClip?: () => Promise<string | null> }) {
   const o = bp.output ?? {};
   const set = (patch: Record<string, any>) => edit(b => m.setOutput(b, patch), "out");
   return (
@@ -757,6 +794,7 @@ function OutputPanel({ bp, edit, video, layout }: { bp: Blueprint; edit: Edit; v
       <label className="field"><span className="fl">audio bitrate</span><select value={o.audio_bitrate ?? "192k"} onChange={e => set({ audio_bitrate: e.target.value })}>{["128k", "192k", "256k", "320k"].map(r => <option key={r}>{r}</option>)}</select></label>
       <label className="field"><span className="fl">encode speed</span><select value={o.preset ?? "medium"} onChange={e => set({ preset: e.target.value })}>{["ultrafast", "veryfast", "fast", "medium", "slow"].map(r => <option key={r}>{r}</option>)}</select></label>
       <CropCard bp={bp} edit={edit} />
+      <SplitCard bp={bp} edit={edit} importClip={importSplitClip} />
       {video && <p className="muted">Source: {video.width}×{video.height} · {video.fps} fps · {video.duration.toFixed(2)}s · {video.codec}{layout.cut ? ` · timeline after cuts: ${layout.duration.toFixed(2)}s (${layout.clips.length} clips)` : ""}</p>}
       {!video && <Empty icon="film" title="No source video">Import a video from the Media tab.</Empty>}
     </div>

@@ -43,3 +43,14 @@ def test_transparent_looks_set_a_transparent_export_and_have_no_background():
         assert b["output"]["codec"] == codec
         assert not [o for o in b["operations"] if o["type"] == "background_replacement"]
         assert len([o for o in b["operations"] if o["type"] == "background_removal"]) == 1
+
+
+def test_the_split_screen_look_is_a_valid_split_with_a_clip(prep, media):
+    t = {x["id"]: x for x in TEMPLATES}["split_screen_top_clip"]
+    assert t["split"] and t["blueprint"]["output"]["resolution"] == "1080x1920"
+    b = bp(ops=[dict(o) for o in t["blueprint"]["operations"]], assets=[{"id": "top", "type": "image", "path": media["bg"]}])
+    b["output"] = {**b.get("output", {}), **t["blueprint"]["output"]}
+    b["split"] = {"asset_id": "top", **t["split"]}
+    r = prep(b)
+    assert r.report.ok, [i.message for i in r.report.errors]
+    assert len(r.plan.steps) == len(b["operations"]) and (r.plan.blueprint.output.width, r.plan.blueprint.output.height) == (1080, 960)

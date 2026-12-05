@@ -257,6 +257,16 @@ export function setCrop(bp: Blueprint, patch: Crop): Blueprint {
   return empty ? rest as Blueprint : { ...rest, crop: c } as Blueprint;
 }
 
+/** split screen: another clip / picture fills the top (or bottom) part of the picture, the edited video the rest; nothing set = no split */
+export interface Split { asset_id: string; top?: number; clip_at?: "top" | "bottom"; zoom?: number; offset_x?: number; offset_y?: number; line_color?: string; line_width?: number }
+export function setSplit(bp: Blueprint, patch: Partial<Split>): Blueprint {
+  const cur = bp.split as Split | undefined;
+  const asset_id = patch.asset_id ?? cur?.asset_id;
+  if (!asset_id) return bp;                                   // a split needs its clip first
+  return { ...bp, split: { top: 0.5, ...(cur ?? {}), ...patch, asset_id } } as Blueprint;
+}
+export function removeSplit(bp: Blueprint): Blueprint { const { split: _drop, ...rest } = bp; return rest as Blueprint; }
+
 /** timeline layout: the clips back to back. No clips = one implicit clip covering the whole source. */
 export function layoutClips(bp: Blueprint, srcDuration: Durations, fps: number): Layout {
   const mainDur = mainDuration(srcDuration);

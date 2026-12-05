@@ -24,6 +24,14 @@ The **Video** track shows your footage as clips. The original file is never chan
 * *Original* preview plays your cut timeline by jumping between clips (small hiccups at joins are normal there); *Edited* is the real result.
 * One video per project for now, and changing a cut recomputes AI effects (matting, face, upscaling) for that range, so make your cuts *before* running heavy AI.
 
+## Split screen: a clip on top, your edited video below
+Many Shorts show one clip (space, news, a game) in the top half and the speaker in the bottom half. In **Output settings > Split screen** choose a clip or picture; it fills the top part (cut to fit, never stretched) and your video, with **every effect** (green screen removed, your own background, hair colour...), fills the rest. Set the output to a tall size such as 1080x1920.
+* The edit is made at the size of its own part and the two are stacked at the end, so the preview and the export are identical. In a blueprint it is the top-level `"split": {"asset_id": "top_clip", "top": 0.5, "line_color": "#1e90ff", "line_width": 6}` (see the schema).
+* Size of the clip part (20-80% of the height), clip at the top or the bottom, zoom and which part of the clip stays, and a divider line are all in the card. A video clip loops; a picture stays still.
+* The sound is the edited video's. A split screen fills the whole picture, so it cannot be exported with transparency.
+* If you look small in your part (a vertical video in a wide part), cut the video to the shape of its part with **Crop** (Output panel); crop's side fill follows the part's shape.
+* Ready-made look: **Split screen: a clip on top, you below (green screen)** adds the effects, sets 1080x1920 and asks for the top clip.
+
 ## Transparent export: remove the screen and put nothing behind
 Use one `background_removal` (mode `screen` for a green/blue screen, `ai` for ordinary footage) or `chroma_key`, **no** `background_replacement`, and choose a transparent codec in Export (or `output`):
 * `"codec": "prores4444", "format": "mov"` - ProRes 4444 with a 16-bit alpha channel; opens with transparency in Premiere, DaVinci Resolve, Final Cut and After Effects. Large files.

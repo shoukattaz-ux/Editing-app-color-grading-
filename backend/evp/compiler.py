@@ -1183,7 +1183,27 @@ def compile_plan(plan: Plan, source: str, out_path: str, opts: RenderOptions | N
         # a render that starts later in the timeline (a parallel segment) keeps the timeline time for every effect above (animation,
         # light patterns ...), but the FILE must start at 0 - otherwise the output fills the gap by repeating the first frame
         restart = "setpts=PTS-STARTPTS," if (seek_f > 0 and not opts.frame_only) else ""
-        g.add([cur], restart + cs.finish("yuv422p10le" if (out.codec == "prores" and not opts.scale_width) else "yuv420p"), "vout")
+        sp = bp.split
+        if sp is None:
+            g.add([cur], restart + cs.finish("yuv422p10le" if (out.codec == "prores" and not opts.scale_width) else "yuv420p"), "vout")
+        else:
+            # split screen: the edit above was made at the size of ITS part (W x H); the extra clip fills the other part, and the two are stacked
+            main_fin = g.add([cur], restart + cs.finish("yuv420p"))
+            Ht = max(2, int(round(H * sp.top_h / sp.main_h)) // 2 * 2)
+            idx = asset_idx(sp.asset_id)
+            fit = f"max({W}/iw,{Ht}/ih)"
+            chain = [f"fps={fps:g}", "setpts=N" + (f",trim=start_frame={seek_f},setpts=N" if seek_f else ""),
+                     f"scale=w='ceil(iw*{fit}*{sp.zoom:.4f}/2)*2':h='ceil(ih*{fit}*{sp.zoom:.4f}/2)*2':flags=lanczos",
+                     f"crop=w={W}:h={Ht}:x='(iw-{W})*{0.5 + 0.5 * sp.offset_x:.4f}':y='(ih-{Ht})*{0.5 + 0.5 * sp.offset_y:.4f}'",
+                     "setsar=1", f"scale=out_color_matrix={cs.matrix}:out_range={cs.range}:flags=bicubic", "format=yuv420p"]
+            extra = g.add([f"{idx}:v"], ",".join(chain))
+            stacked = g.add([extra, main_fin] if sp.clip_at == "top" else [main_fin, extra], "vstack=inputs=2")
+            lw = int(round(sp.line_width * W / sp.full_w)) if sp.line_width else 0
+            tail = cs.tag_filter()
+            if lw > 0 and sp.line_color:
+                y = (Ht if sp.clip_at == "top" else H) - lw // 2
+                tail = f"drawbox=x=0:y={y}:w={W}:h={lw}:color={hex0x(sp.line_color)}:t=fill," + tail
+            g.add([stacked], tail, "vout")
     audio_from = len(g.parts)                       # the audio part of the graph starts here (used by audio_only renders)
     if pieces is not None and vid.has_audio and opts.audio and not opts.frame_only:
         # audio follows the same cuts, sample-accurately; a 4 ms fade at every real joint avoids clicks

@@ -140,6 +140,11 @@ export function ReadyMade({ ctx, sections, title }: { ctx: Ctx; sections?: strin
       nb.operations.forEach((o: any) => { if (t.strength_ops!.includes(o.id)) o.parameters = { ...(o.parameters ?? {}), amount: s }; });
     }
     await ctx.executeBlueprint(nb, { how: "add", applyOutput: (t.scale > 1 || !!t.blueprint?.output) && !!v, clip: null });
+    if (t.split) {                                                                    // a split-screen look: the extra clip is chosen now and the split is set with the look's own layout
+      const id = await importAssetFile(ctx, "Choose the clip or picture for the split screen", "any");
+      if (id) ctx.edit(bp => m.setSplit(bp, { asset_id: id, ...t.split! }));
+      else ctx.toast("The look is added. Choose the clip later in Output > Split screen.");
+    }
   };
   const list = (data?.templates ?? []).filter(t => !sections || sections.includes(t.section));
   return (<div className="readymade">

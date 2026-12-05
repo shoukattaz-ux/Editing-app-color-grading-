@@ -65,3 +65,19 @@ describe("crop of the frame", () => {
     expect("crop" in b).toBe(false); expect(isMultiSource(b)).toBe(false);
   });
 });
+
+describe("split screen", () => {
+  const base = { blueprint_version: "1.0", assets: [], operations: [] } as any;
+  it("needs its clip first, then keeps the layout and takes changes", () => {
+    expect(m.setSplit(base, { top: 0.4 }).split).toBeUndefined();                       // no clip yet: nothing is set
+    const a = m.setSplit(base, { asset_id: "clip" });
+    expect(a.split).toEqual({ top: 0.5, asset_id: "clip" });
+    const b = m.setSplit(a, { top: 0.35, line_color: "#1e90ff", line_width: 6 });
+    expect(b.split).toMatchObject({ asset_id: "clip", top: 0.35, line_width: 6 });
+    expect(m.setSplit(b, { asset_id: "other" }).split.top).toBe(0.35);                  // a new clip keeps the layout
+  });
+  it("can be removed again", () => {
+    const a = m.setSplit(base, { asset_id: "clip" });
+    expect("split" in m.removeSplit(a)).toBe(false);
+  });
+});

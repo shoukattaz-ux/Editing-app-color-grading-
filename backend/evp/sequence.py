@@ -98,7 +98,13 @@ def crop_of(bp: Any) -> tuple[dict | None, list[tuple[str, str, str]]]:
 def _output_aspect(bp: dict) -> float | None:
     r = (bp.get("output") or {}).get("resolution") if isinstance(bp.get("output"), dict) else None
     m = re.fullmatch(r"(\d+)x(\d+)", r) if isinstance(r, str) else None
-    return int(m.group(1)) / int(m.group(2)) if m and int(m.group(2)) else None
+    if not (m and int(m.group(2))): return None
+    w, h = int(m.group(1)), int(m.group(2))
+    sp = bp.get("split")
+    if isinstance(sp, dict):                                  # a split screen: the edited video fills only its own part of the picture
+        t = sp.get("top", 0.5)
+        if isinstance(t, (int, float)) and not isinstance(t, bool) and 0.2 <= t <= 0.8: h = h - max(2, int(round(h * t / 2)) * 2)
+    return w / h if h else None
 
 
 _EDGE: dict = {}

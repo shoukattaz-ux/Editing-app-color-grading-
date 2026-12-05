@@ -307,12 +307,12 @@ function Editor({ api }: { api: Api }) {
 
   // the Original view of a Video track with clips of several videos plays the joined clips (built by the engine, cached)
   const multi = m.isMultiSource(bp);
-  const seqKey = multi ? JSON.stringify([bp.clips, bp.assets, bp.crop, bp.output?.resolution]) : "";
+  const seqKey = multi ? JSON.stringify([bp.clips, bp.assets, bp.crop, bp.split, bp.output?.resolution]) : "";
   const [seqUrl, setSeqUrl] = useState<{ key: string; url: string | null }>({ key: "", url: null });
   useEffect(() => {
     if (!multi || !project || !api) return; let alive = true;
     const h = setTimeout(() => {
-      api.sequence({ blueprint_version: bp.blueprint_version, assets: bp.assets, clips: bp.clips, crop: bp.crop, output: bp.output, operations: [] } as Blueprint)
+      api.sequence({ blueprint_version: bp.blueprint_version, assets: bp.assets, clips: bp.clips, crop: bp.crop, split: bp.split, output: bp.output, operations: [] } as Blueprint)
         .then(r => { if (alive) setSeqUrl({ key: seqKey, url: r.multi && r.key ? api.sequenceUrl(r.key) : null }); }).catch(() => {});
     }, 700);
     return () => { alive = false; clearTimeout(h); };
@@ -487,7 +487,7 @@ function Editor({ api }: { api: Api }) {
           stale={stale} onUpdateProxy={() => { failedAuto.current.delete(bpKey); updateProxy(); }} auto={autoPreview} setAuto={setAutoPreview} proxyBusy={!!job && job.kind === "proxy" && ACTIVE.includes(job.state)} videoRef={videoRef} />
       </main>
       <div className="vhandle" onPointerDown={drag("right", -1)} />
-      <aside className="side right"><Properties durations={durs} pickKey={pickKey} onPickKey={setPickKey} api={api} enhanceNotes={enhanceNotes} floorNotes={floorNotes} hairNotes={hairNotes} cameraNotes={cameraNotes} keyDoctor={(id: string) => api.keyDoctor(bp, id)} importAsset={() => importAssetFile(ctx, "Import the clean plate (a video or picture of the EMPTY green screen)", "any")} plateNotes={plateNotes} bp={bp} schema={schema} video={video} layout={tl} sel={sel} selClip={selClip} edit={edit} t={t} setT={setT} issues={issues} onSelect={setSel} onSelectClip={setSelClip}
+      <aside className="side right"><Properties durations={durs} pickKey={pickKey} onPickKey={setPickKey} api={api} enhanceNotes={enhanceNotes} floorNotes={floorNotes} hairNotes={hairNotes} cameraNotes={cameraNotes} keyDoctor={(id: string) => api.keyDoctor(bp, id)} importAsset={() => importAssetFile(ctx, "Import the clean plate (a video or picture of the EMPTY green screen)", "any")} importSplitClip={() => importAssetFile(ctx, "Choose the clip or picture for the split screen", "any")} plateNotes={plateNotes} bp={bp} schema={schema} video={video} layout={tl} sel={sel} selClip={selClip} edit={edit} t={t} setT={setT} issues={issues} onSelect={setSel} onSelectClip={setSelClip}
           onCut={cutHere} onDeleteClip={() => removeClip()} onReapply={() => updateProxy()} /></aside>
 
       <div className="hhandle" style={{ gridColumn: "2 / -1", display: project.photo ? "none" : undefined }} onPointerDown={drag("bottom", -1)} />

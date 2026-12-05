@@ -325,7 +325,7 @@ def test_despeckle_keeps_a_thin_tip_joined_through_soft_pixels():
     assert out[170, 109] > 0.1
 
 
-def test_screen_key_hair_detail_lifts_a_thin_faint_strand_but_not_a_wide_edge():
+def test_screen_key_strand_boost_lifts_a_thin_faint_strand_but_not_a_wide_edge():
     from evp.ml.screenkey import ScreenKeyer
     from evp.registry import OPERATIONS
     f = np.zeros((240, 240, 3), np.uint8); f[:] = (30, 140, 75)                 # green screen
@@ -333,7 +333,7 @@ def test_screen_key_hair_detail_lifts_a_thin_faint_strand_but_not_a_wide_edge():
     f[200:235, 118:120] = (95, 110, 70)                                         # a thin strand hanging from it, half mixed with the screen
     spec = OPERATIONS["background_removal"]
     def key(hd):
-        p = {k: v.default for k, v in spec.params.items()}; p.update(mode="screen", hair_detail=hd, temporal_smooth=0.0)
+        p = {k: v.default for k, v in spec.params.items()}; p.update(mode="screen", strand_boost=hd, temporal_smooth=0.0)
         return ScreenKeyer(p)(f, need_fg=False)[0]
     a0, a1 = key(0.0), key(1.0)
     assert a1[220, 118:120].max() > a0[220, 118:120].max() + 0.1                  # the strand is lifted

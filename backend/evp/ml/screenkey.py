@@ -220,7 +220,7 @@ class ScreenKeyer:
                 # a hole = small, enclosed, and not really see-through (key noise on the subject); gaps between hair strands are mostly clear screen
                 if not touches and area < 0.0003 * a.size and float(a[lab == i].mean()) > 0.25:
                     a[lab == i] = 1.0
-        hd = float(p.get("hair_detail", 0.0))
+        hd = float(p.get("strand_boost", 0.0))
         if hd > 0:                                            # fine strands, blurred or half hidden in the screen, come out faint: lift only what is THIN (what a small opening removes)
             thin = a - cv2.morphologyEx(a, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
             a = np.clip(a + thin * (2.0 * hd), 0.0, 1.0)

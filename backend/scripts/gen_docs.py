@@ -54,6 +54,13 @@ def json_schema_doc() -> dict:
                          "properties": {"top": {"type": "number", "minimum": 0, "maximum": 0.45}, "bottom": {"type": "number", "minimum": 0, "maximum": 0.45},
                                         "left": {"type": "number", "minimum": 0, "maximum": 0.45}, "right": {"type": "number", "minimum": 0, "maximum": 0.45},
                                         "extend": {"type": "boolean", "default": False}, "fill": {"type": "string", "default": "auto", "description": "'auto' or #rrggbb"}}},
+                "split": {"type": "object", "required": ["asset_id"], "additionalProperties": False,
+                          "description": "Optional split screen: the image/video asset 'asset_id' fills the top (or bottom) part of the picture (cut to fit, never stretched) and the edited video, with every effect, fills the other part (it is edited at the size of its own part and the two are stacked at the end). output.resolution is the size of the WHOLE picture. The sound is the edited video's. Not allowed with a transparent export.",
+                          "properties": {"asset_id": {"type": "string"}, "top": {"type": "number", "minimum": 0.2, "maximum": 0.8, "default": 0.5, "description": "Share of the height taken by the extra clip."},
+                                         "clip_at": {"enum": ["top", "bottom"], "default": "top"}, "zoom": {"type": "number", "minimum": 1, "maximum": 4, "default": 1},
+                                         "offset_x": {"type": "number", "minimum": -1, "maximum": 1, "default": 0, "description": "Which part of the clip stays when it is cut to fit (0 = the middle)."},
+                                         "offset_y": {"type": "number", "minimum": -1, "maximum": 1, "default": 0},
+                                         "line_color": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}, "line_width": {"type": "integer", "minimum": 0, "maximum": 40, "default": 0, "description": "Divider line in px at the full width (needs line_color)."}}},
                 "operations": {"type": "array", "maxItems": 2000, "items": {
                     "type": "object", "required": ["id", "type"], "properties": {
                         "id": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,64}$"}, "type": {"enum": [t for t, s in OPERATIONS.items() if s.supported]},

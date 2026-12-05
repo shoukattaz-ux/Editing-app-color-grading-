@@ -66,7 +66,7 @@ EX["Finished look: green-screen product / hair video in a studio, with shadow, r
     "assets": [{"id": "salon", "type": "image", "path": "assets/studio_bg.png"}],
     "operations": [
         {"id": "key", "type": "background_removal", "start": 0,
-         "parameters": {"mode": "screen", "edge_shrink": 0.0, "hair_detail": 1.0, "similarity": 0.08, "edge_color_fix": True}},
+         "parameters": {"mode": "screen", "edge_shrink": 0.0, "hair_detail": 1.0, "strand_boost": 1.0, "similarity": 0.08, "edge_color_fix": True}},
         {"id": "bg", "type": "background_replacement", "start": 0, "depends_on": ["key"],
          "parameters": {"asset_id": "salon", "fit": "cover", "shadow": 0.3, "shadow_blur": 30, "floor_y": 0.79, "reflection": 0.2}},
         {"id": "up", "type": "ai_upscale", "start": 0, "parameters": {"model": "general"}},
@@ -102,6 +102,17 @@ EX["Plain footage: cinematic grade + film grain and vignette"] = ("No new backgr
         {"id": "grade", "type": "color_grading", "start": 0,
          "parameters": {"cinematic": 1.0, "cinematic_style": "teal_orange", "contrast": 1.12, "highlights": -0.15, "shadows": 0.08, "saturation": 1.05, "vibrance": 0.15}},
         {"id": "finish", "type": "studio_look", "start": 0, "parameters": {"preset": "none", "vignette": 0.3, "grain": 0.15}}]})
+
+EX["Split screen: a clip on top, the edited green-screen video below"] = ("Top-level 'split' (NOT an operation). The asset fills the top part (cut to fit) and the edited video, with all operations, fills the rest. "
+    "output.resolution is the size of the WHOLE picture (here 1080x1920: two parts of 1080x960). The sound is the edited video's. Not allowed with a transparent codec.", {
+    "blueprint_version": "1.0",
+    "project": {"name": "Split screen Short"},
+    "output": {"resolution": "1080x1920", "fps": "source", "format": "mp4", "codec": "h264", "crf": 18},
+    "assets": [{"id": "top_clip", "type": "video", "path": "assets/clip2.mp4"}, {"id": "studio_bg", "type": "image", "path": "assets/studio_bg.png"}],
+    "split": {"asset_id": "top_clip", "top": 0.5, "clip_at": "top", "zoom": 1.0, "offset_x": 0, "offset_y": 0, "line_color": "#1e90ff", "line_width": 6},
+    "operations": [
+        {"id": "key", "type": "background_removal", "start": 0, "parameters": {"mode": "screen", "edge_shrink": 0.0, "strand_boost": 0.8}},
+        {"id": "bg", "type": "background_replacement", "start": 0, "depends_on": ["key"], "parameters": {"asset_id": "studio_bg", "fit": "cover", "shadow": 0.25}}]})
 
 WRONG = {"blueprint_version": "1.0", "operations": [{"id": "g", "type": "studio_look", "start": 0, "parameters": {
     "white_balance": {"temperature": 4}, "tone": {"contrast": 18}, "look_name": "cinematic"}}]}
@@ -281,7 +292,7 @@ def story():
         "A clean, even green or blue sheet: <font face='Courier'>mode: \"screen\"</font>. It tracks the sheet colour and the lighting of the sheet, and keeps hair, motion blur and glass. "
         "Mode <font face='Courier'>chroma</font> is a plain colour key: on a sheet that is not an exact colour it can leave a grey haze. No screen at all: <font face='Courier'>mode: \"ai\"</font>.",
         "<font face='Courier'>edge_shrink</font>: keep it at <b>0</b> for hair. Even 0.25 erodes thin curls and cuts the ends off loose strands (about a quarter of a thin curl's matte in a real test). Use 0.5-1 only on a hard-edged subject with a visible green rim.",
-        "<font face='Courier'>hair_detail</font> (screen mode): 0.6-1.0 for curly, thin or out-of-focus hair. It lifts only THIN, faint structures, so the solid body and the face are unchanged. 0 = off.",
+        "<font face='Courier'>hair_detail</font> (AI, needs a downloaded model): 0.6-1.0 restores strands at the edge. <font face='Courier'>strand_boost</font> (screen mode, no model): 0.6-1.0 for curly, thin or out-of-focus hair; it lifts only THIN, faint structures (curls, curl ends) so they stay visible, the solid body and the face are unchanged. 0 = off for both.",
         "Faint blurred strands and curl tips are only partly see-through in the footage itself. They can never be fully solid; say so honestly if the user asks for a result the footage cannot give.",
         "Leave <font face='Courier'>despeckle</font> on: it removes stray specks but keeps thin tips that are joined to the person, so curl ends do not blink in and out."])
     rules_block("7.3 Hair colour", [
@@ -299,6 +310,9 @@ def story():
         "<font face='Courier'>ai_upscale</font>: pick <font face='Courier'>model: \"general\"</font> on a PC without a strong GPU (roughly 0.5-3 s per frame on CPU). The 'quality' models can take 15 s or more per frame on CPU: only choose them if the user accepts a very long render. It only reconstructs plausible detail.",
         "<font face='Courier'>face_restoration</font>: strength 0.4-0.6 and <font face='Courier'>identity</font> 0.5+ keep the person recognisable. It re-draws detail: never promise it recovers a real face. Set max_faces to the number of people that matter.",
         "AI steps are computed once and cached (previews use a cheaper draft). A full-video render of several AI steps is a long job: tell the user, and split a long video if needed."])
+    rules_block("7.6a Split screen (a clip on top, the edited video below)", [
+        "Use the top-level <font face='Courier'>\"split\"</font> object (section 5.9), not an operation. <font face='Courier'>asset_id</font> = an image or video asset; <font face='Courier'>top</font> 0.2-0.8 = share of the height for that clip; <font face='Courier'>clip_at</font> top|bottom; <font face='Courier'>zoom</font> 1-4, <font face='Courier'>offset_x</font>/<font face='Courier'>offset_y</font> -1..1 choose which part of the clip stays when it is cut to fit; <font face='Courier'>line_color</font> + <font face='Courier'>line_width</font> draw a divider.",
+        "<font face='Courier'>output.resolution</font> is the size of the WHOLE picture (1080x1920 = two parts of 1080x960). Every operation works at the size of the edited video's own part. A video that is much taller or wider than its part is fitted inside it with empty sides: tell the user to cut it with <font face='Courier'>crop</font>. The sound is the edited video's. A split screen cannot be combined with a transparent codec."])
     rules_block("7.6 Crop, clips and project files", [
         "Cutting the picture: the top-level <font face='Courier'>\"crop\"</font> object (section 5.6), not an operation. Cutting time: <font face='Courier'>clips</font> (section 2.3). Joining other videos: a clip with <font face='Courier'>\"source\": \"<video asset id>\"</font> (section 5.7).",
         "The user can save the whole result (video, pictures, every effect) as ONE file (<b>.evpack</b>, 'Project file' button) and open it on another computer to change anything by hand. Your blueprint becomes the editable timeline; nothing is baked, and the original video is never overwritten."])
@@ -341,9 +355,10 @@ def compact_text() -> str:
          "assets: [{\"id\":\"bg\",\"type\":\"image|video|lut\",\"path\":\"assets/file.png\"}] relative paths only; operations refer to assets by id.",
          "clips: [{\"id\":\"a\",\"start\":0,\"end\":12.5},{\"id\":\"b\",\"source\":\"<video asset id>\",\"start\":0,\"end\":5}] (cuts / joined videos). Operation times are then on the cut timeline.",
          "crop (top-level, NOT an operation): {\"top\":0..0.45,\"bottom\":..,\"left\":..,\"right\":..,\"extend\":true|false,\"fill\":\"auto\"|\"#rrggbb\"}",
+         "split (top-level, NOT an operation): {\"asset_id\":<image|video asset id>,\"top\":0.2..0.8 (share of the height for that clip),\"clip_at\":\"top\"|\"bottom\",\"zoom\":1..4,\"offset_x\":-1..1,\"offset_y\":-1..1,\"line_color\":\"#rrggbb\",\"line_width\":0..40}: the asset fills that part (cut to fit), the edited video with all operations fills the rest; output.resolution = the whole picture; no transparent codec.",
          "operation: {\"id\":unique [A-Za-z0-9_.-], \"type\":..., \"start\":seconds (0 = from the beginning), \"end\":seconds (omit = to the end), \"parameters\":{flat}, \"depends_on\":[ids], \"keyframes\":{param:[{\"time\":s,\"value\":n,\"easing\":\"linear|hold|ease_in|ease_out|ease_in_out\"}]} (only params marked [anim]), \"enabled\":true}",
          "RULES: background_replacement depends_on its key (background_removal/chroma_key). studio_look depends_on the background_replacement it finishes. Chain order: key -> background -> AI detail -> hair/face tools -> studio_look last.",
-         "Plain footage with no new background: use color_grading for the look (cinematic, presets, tone). studio_look also works there but only its global controls run (vignette, grain, glow, contrast, clarity, saturation; it warns STUDIO_NO_BACKGROUND, which is fine): add it after color_grading for vignette/grain, e.g. {\"type\":\"studio_look\",\"parameters\":{\"preset\":\"none\",\"vignette\":0.3,\"grain\":0.15}}. Green screen: background_removal mode 'screen' (edge_shrink 0, hair_detail 0.6-1 for hair). No screen: mode 'ai'.",
+         "Plain footage with no new background: use color_grading for the look (cinematic, presets, tone). studio_look also works there but only its global controls run (vignette, grain, glow, contrast, clarity, saturation; it warns STUDIO_NO_BACKGROUND, which is fine): add it after color_grading for vignette/grain, e.g. {\"type\":\"studio_look\",\"parameters\":{\"preset\":\"none\",\"vignette\":0.3,\"grain\":0.15}}. Green screen: background_removal mode 'screen' (edge_shrink 0, strand_boost 0.6-1 for thin / curly hair, hair_detail for the AI edge restore). No screen: mode 'ai'.",
          "hair_colour: strength 0.3 = 30%; two colours = two steps; max_faces 1 if another person is in the shot; thin_strands 0.6-0.9 for thin curls.",
          "Colour values are '#rrggbb'. [anim] = animatable. Defaults are used for omitted parameters. 'None' default = automatic / unset.",
          "", "OPERATIONS (name type default range/values  - meaning):", ""]

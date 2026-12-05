@@ -8,9 +8,10 @@ output: resolution "source"|"WxH" (even, 64..7680x4320); fps "source"|1..120; fo
 assets: [{"id":"bg","type":"image|video|lut","path":"assets/file.png"}] relative paths only; operations refer to assets by id.
 clips: [{"id":"a","start":0,"end":12.5},{"id":"b","source":"<video asset id>","start":0,"end":5}] (cuts / joined videos). Operation times are then on the cut timeline.
 crop (top-level, NOT an operation): {"top":0..0.45,"bottom":..,"left":..,"right":..,"extend":true|false,"fill":"auto"|"#rrggbb"}
+split (top-level, NOT an operation): {"asset_id":<image|video asset id>,"top":0.2..0.8 (share of the height for that clip),"clip_at":"top"|"bottom","zoom":1..4,"offset_x":-1..1,"offset_y":-1..1,"line_color":"#rrggbb","line_width":0..40}: the asset fills that part (cut to fit), the edited video with all operations fills the rest; output.resolution = the whole picture; no transparent codec.
 operation: {"id":unique [A-Za-z0-9_.-], "type":..., "start":seconds (0 = from the beginning), "end":seconds (omit = to the end), "parameters":{flat}, "depends_on":[ids], "keyframes":{param:[{"time":s,"value":n,"easing":"linear|hold|ease_in|ease_out|ease_in_out"}]} (only params marked [anim]), "enabled":true}
 RULES: background_replacement depends_on its key (background_removal/chroma_key). studio_look depends_on the background_replacement it finishes. Chain order: key -> background -> AI detail -> hair/face tools -> studio_look last.
-Plain footage with no new background: use color_grading for the look (cinematic, presets, tone). studio_look also works there but only its global controls run (vignette, grain, glow, contrast, clarity, saturation; it warns STUDIO_NO_BACKGROUND, which is fine): add it after color_grading for vignette/grain, e.g. {"type":"studio_look","parameters":{"preset":"none","vignette":0.3,"grain":0.15}}. Green screen: background_removal mode 'screen' (edge_shrink 0, hair_detail 0.6-1 for hair). No screen: mode 'ai'.
+Plain footage with no new background: use color_grading for the look (cinematic, presets, tone). studio_look also works there but only its global controls run (vignette, grain, glow, contrast, clarity, saturation; it warns STUDIO_NO_BACKGROUND, which is fine): add it after color_grading for vignette/grain, e.g. {"type":"studio_look","parameters":{"preset":"none","vignette":0.3,"grain":0.15}}. Green screen: background_removal mode 'screen' (edge_shrink 0, strand_boost 0.6-1 for thin / curly hair, hair_detail for the AI edge restore). No screen: mode 'ai'.
 hair_colour: strength 0.3 = 30%; two colours = two steps; max_faces 1 if another person is in the shot; thin_strands 0.6-0.9 for thin curls.
 Colour values are '#rrggbb'. [anim] = animatable. Defaults are used for omitted parameters. 'None' default = automatic / unset.
 
@@ -49,6 +50,7 @@ OPERATIONS (name type default range/values  - meaning):
   edge_soften number default=0.0 0.0 … 10.0 px - [screen] Soften the matte edge
   hair_detail number default=0.0 0.0 … 1.0 - [screen] HAIR DETAIL: also run the AI matting model and let it RESTORE what the key lost in a band around the 
   hair_width number default=16.0 2.0 … 60.0 px at 1080p - [screen, hair_detail] How far from the edge (outside, and a little inside) the AI may restore strands
+  strand_boost number default=0.0 0.0 … 1.0 - [screen] Lifts only THIN faint structures (fine curls, loose strands, curl ends that are blurred or half hidde
   clean_plate_asset_id asset default=none asset id (image, video) - [screen] CLEAN PLATE: a recording (or picture) of the EMPTY screen with the same camera, framing and lighting
   clean_plate_strength number default=1.0 0.0 … 1.0 - [screen] How much of the clean plate to use (1 = fully, 0 = ignore it)
   temporal_smooth number default=0.5 0.0 … 1.0 - [screen] Calm edge flicker on still parts of the picture; moving edges pass through unsmoothed
